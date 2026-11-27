@@ -35,6 +35,7 @@ label {
     margin-bottom: 6px;
 }
 
+input[type="text"],
 input[type="email"],
 input[type="password"] {
     width: 100%;
@@ -55,6 +56,7 @@ button {
     border-radius: 8px;
     font-size: 14px;
     cursor: pointer;
+    margin-bottom: 16px;
 }
 
 button:hover {
@@ -64,4 +66,47 @@ button:hover {
 button:disabled {
     background: #ccc;
     cursor: not-allowed;
+}
+
+.secondary {
+    background: #f0f0f0;
+    color: #333;
+    border: 1px solid #ccc;
+    margin-top: 12px;
+}
+
+.secondary:hover {
+    background: #e0e0e0;
+}
+
+.bottom-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 16px;
+}
+
+.bottom-row .secondary {
+    width: auto;
+}
+
+.server-status {
+    font-size: 0.85em;
+    color: #666;
+}
+
+.error {
+    color: red;
+    margin-top: 8px;
+    font-size: 14px;
+}
+
+#server-health {
+    margin-top: 8px;
+    font-size: 0.9em;
+}
+
+#login-loading,
+#signup-loading {
+    margin-top: 8px;
 }

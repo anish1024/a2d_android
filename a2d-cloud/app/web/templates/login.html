@@ -7,50 +7,74 @@
 </head>
 <body>
     <div class="login-card">
-        <h1>Welcome to A2D</h1>
-        <p>Enter your credentials to continue.</p>
+        <!-- Login Panel -->
+        <div id="login-panel">
+            <h1>Welcome to A2D</h1>
+            <p>Enter your credentials to continue.</p>
 
-        <form id="login-form">
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" placeholder="you@example.com" required>
-            <label for="password">Password</label>
-            <input type="password" id="password" name="password" placeholder="your password" required>
-            <button type="submit" id="login-submit">Continue with Email</button>
-        </form>
+            <form id="login-form">
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" placeholder="you@example.com" required>
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" placeholder="your password" required>
+                <button type="submit" id="login-submit">Login</button>
+            </form>
 
-        <div id="login-error" class="error" style="color:red; display:none; margin-top:8px;"></div>
-        <div id="login-loading" style="display:none; margin-top:8px;">
-            <span>Logging in...</span>
-        </div>
-        <div id="server-health" class="health" style="margin-top:8px; font-size:0.9em;">
-            Server health: <span id="server-health-status">checking...</span>
+            <div id="login-error" class="error" style="display:none;"></div>
+            <div id="login-loading" style="display:none;">
+                <span>Logging in...</span>
+            </div>
+
+            <div class="bottom-row">
+                <div id="server-status" class="server-status">Server status: <span id="server-health-status">checking...</span></div>
+                <button id="signup-btn" class="secondary">Sign-Up</button>
+            </div>
         </div>
 
-        <!-- Sign-up form (hidden by default) -->
-        <div id="signup-form" style="display:none; margin-top:16px; padding-top:16px; border-top:1px solid #eee;">
-            <h3 style="margin:0 0 12px 0; font-size:1rem;">Create Account</h3>
-            <label for="signup-name">Full Name</label>
-            <input type="text" id="signup-name" name="name" placeholder="Your name" required>
-            <label for="signup-email">Email</label>
-            <input type="email" id="signup-email" name="email" placeholder="you@example.com" required>
-            <label for="signup-pass">Password</label>
-            <input type="password" id="signup-pass" name="password" placeholder="your password" required minlength="6">
-            <button type="submit" id="signup-submit">Register</button>
-            <p style="margin-top:8px; font-size:0.85rem; color:#666;">
-                Already have an account? <button type="button" id="back-to-login">Sign in</button>
-            </p>
+        <!-- Signup Panel -->
+        <div id="signup-panel" style="display:none;">
+            <h1>Sign-Up</h1>
+            <p>Enter your details to register.</p>
+
+            <form id="signup-form">
+                <label for="signup-name">Full Name</label>
+                <input type="text" id="signup-name" name="name" placeholder="Your name" required>
+                <label for="signup-email">Email</label>
+                <input type="email" id="signup-email" name="email" placeholder="you@example.com" required>
+                <label for="signup-pass">Password</label>
+                <input type="password" id="signup-pass" name="password" placeholder="your password" required minlength="6">
+                <button type="submit" id="signup-submit">Sign-Up</button>
+            </form>
+
+            <div id="signup-error" class="error" style="display:none;"></div>
+            <div id="signup-loading" style="display:none;">
+                <span>Creating account...</span>
+            </div>
+            <button id="back-to-login" class="secondary">Back to Login</button>
         </div>
-        <button id="signup-btn" class="secondary" style="margin-top:12px;">Create Account</button>
     </div>
 
     <script>
-        const form = document.getElementById('login-form');
+        // --- Shared elements ---
+        const errorDiv = document.getElementById('login-error'); // reused for both panels
+        const healthSpan = document.getElementById('server-health-status');
+
+        // --- Login panel elements ---
+        const loginPanel = document.getElementById('login-panel');
+        const signupPanel = document.getElementById('signup-panel');
+        const loginForm = document.getElementById('login-form');
         const emailInput = document.getElementById('email');
         const passwordInput = document.getElementById('password');
         const loginBtn = document.getElementById('login-submit');
-        const errorDiv = document.getElementById('login-error');
-        const loadingDiv = document.getElementById('login-loading');
-        const healthSpan = document.getElementById('server-health-status');
+        const loginLoadingDiv = document.getElementById('login-loading');
+
+        // --- Signup panel elements ---
+        const signupForm = document.getElementById('signup-form');
+        const signupNameInput = document.getElementById('signup-name');
+        const signupEmailInput = document.getElementById('signup-email');
+        const signupPassInput = document.getElementById('signup-pass');
+        const signupSubmit = document.getElementById('signup-submit');
+        const signupLoadingDiv = document.getElementById('signup-loading');
 
         async function checkServerHealth() {
             try {
@@ -62,15 +86,35 @@
             }
         }
 
-        form.addEventListener('submit', async (e) => {
+        function showError(msg) {
+            errorDiv.textContent = msg;
+            errorDiv.style.display = 'block';
+        }
+
+        function hideError() {
+            errorDiv.style.display = 'none';
+        }
+
+        function showLoginPanel() {
+            signupPanel.style.display = 'none';
+            loginPanel.style.display = 'block';
+        }
+
+        function showSignupPanel() {
+            loginPanel.style.display = 'none';
+            signupPanel.style.display = 'block';
+        }
+
+        // --- Login form submit ---
+        loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const email = emailInput.value.trim();
             const password = passwordInput.value.trim();
             if (!email || !password) return;
 
             loginBtn.disabled = true;
-            errorDiv.style.display = 'none';
-            loadingDiv.style.display = 'block';
+            hideError();
+            loginLoadingDiv.style.display = 'block';
 
             try {
                 const response = await fetch('/v1/auth/login', {
@@ -88,40 +132,15 @@
                 localStorage.setItem('tokens', data.access_token);
                 window.location.href = '/dashboard';
             } catch (error) {
-                errorDiv.textContent = error.message;
-                errorDiv.style.display = 'block';
+                showError(error.message);
             } finally {
                 loginBtn.disabled = false;
-                loadingDiv.style.display = 'none';
+                loginLoadingDiv.style.display = 'none';
             }
         });
 
-        document.addEventListener('DOMContentLoaded', checkServerHealth);
-
-        // --- Sign-up form toggling ---
-        const signupBtn = document.getElementById('signup-btn');
-        const signupForm = document.getElementById('signup-form');
-        const backToLoginBtn = document.getElementById('back-to-login');
-        const signupNameInput = document.getElementById('signup-name');
-        const signupEmailInput = document.getElementById('signup-email');
-        const signupPassInput = document.getElementById('signup-pass');
-        const signupSubmit = document.getElementById('signup-submit');
-
-        function showError(msg) {
-            errorDiv.textContent = msg;
-            errorDiv.style.display = 'block';
-        }
-
-        signupBtn.addEventListener('click', () => {
-            const hidden = signupForm.style.display === 'none';
-            signupForm.style.display = hidden ? 'block' : 'none';
-        });
-
-        backToLoginBtn.addEventListener('click', () => {
-            signupForm.style.display = 'none';
-        });
-
-        signupSubmit.addEventListener('click', async (e) => {
+        // --- Signup form submit ---
+        signupForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const name = signupNameInput.value.trim();
             const email = signupEmailInput.value.trim().toLowerCase();
@@ -133,7 +152,8 @@
             }
 
             signupSubmit.disabled = true;
-            errorDiv.style.display = 'none';
+            hideError();
+            signupLoadingDiv.style.display = 'block';
 
             try {
                 const response = await fetch('/v1/auth/signup', {
@@ -147,14 +167,22 @@
                     throw new Error(errorText || `Signup failed (${response.status})`);
                 }
 
+                // Redirect to login page (could also auto-login, but spec says redirect to /login)
                 window.location.href = '/login';
             } catch (error) {
                 showError(error.message);
             } finally {
                 signupSubmit.disabled = false;
+                signupLoadingDiv.style.display = 'none';
             }
         });
 
+        // --- Panel toggling ---
+        document.getElementById('signup-btn').addEventListener('click', showSignupPanel);
+        document.getElementById('back-to-login').addEventListener('click', showLoginPanel);
+
+        // --- Init ---
+        document.addEventListener('DOMContentLoaded', checkServerHealth);
     </script>
 </body>
 </html>
