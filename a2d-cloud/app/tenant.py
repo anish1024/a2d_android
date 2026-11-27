@@ -117,15 +117,6 @@ class TenantStore:
                 CREATE INDEX IF NOT EXISTS ix_action_items_task ON action_items(task_id)
             """))
             
-            # idempotency_keys
-            db_conn.execute(text("""
-                CREATE TABLE IF NOT EXISTS idempotency_keys (
-                    key TEXT PRIMARY KEY,
-                    response_json TEXT NOT NULL,
-                    created_at INTEGER NOT NULL
-                )
-            """))
-            
             # Initialize user_state single row
             db_conn.execute(text("""
                 INSERT OR IGNORE INTO user_state (id, schema_version, last_server_stamp, created_at, updated_at)

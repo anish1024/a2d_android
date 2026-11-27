@@ -55,10 +55,17 @@ def init_control_db():
                 id TEXT PRIMARY KEY,
                 email TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_at INTEGER NOT NULL
             )
         """))
+        # Migration: add 'name' column if it's missing (for DBs created before this column)
+        try:
+            conn.execute(text("ALTER TABLE users ADD COLUMN name TEXT NOT NULL DEFAULT ''"))
+        except Exception:
+            # Column already exists (or DB engine doesn't support ALTER TABLE)
+            pass
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS devices (
                 id TEXT PRIMARY KEY,

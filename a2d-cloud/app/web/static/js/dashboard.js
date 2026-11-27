@@ -13,15 +13,15 @@ function b64urlDecode(str) {
     return atob(s);
 }
 
-// Fetch user email from /me endpoint
+// Fetch user info (name/email) from /me endpoint
 async function fetchUserInfo() {
     const token = getToken();
     if (!token) return;
     try {
         const data = await apiGet('/me');
-        const email = data.email || '';
+        const name = data.name || data.email || '';
         const span = document.getElementById('userId');
-        span.textContent = `Welcome ${email}!!`;
+        span.textContent = `Welcome ${name}!!`;
     } catch (e) {
         console.warn('Failed to fetch user info', e);
     }
@@ -150,6 +150,23 @@ async function doImportFile(file) {
     }
 }
 
+// Load tasks from API and render them
+async function loadTasks() {
+    try {
+        const data = await apiGet('/tasks');
+        const tasks = data.tasks || [];
+        renderTasks(tasks);
+        document.getElementById('subtitle').textContent = tasks.length ? `${tasks.length} task(s)` : 'No tasks found';
+        document.getElementById('errorMsg').style.display = 'none';
+    } catch (e) {
+        document.getElementById('subtitle').textContent = 'Failed to load tasks';
+        const errMsg = document.getElementById('errorMsg');
+        errMsg.textContent = e.message;
+        errMsg.style.display = 'block';
+        console.error('loadTasks error:', e);
+    }
+}
+
 // Toast notification
 function toast(msg) {
     const t = document.getElementById('toast');
@@ -233,38 +250,6 @@ function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str ?? '';
     return div.innerHTML;
-}
-
-// API helpers
-// Already defined above: apiGet, apiDownload, apiPostImport
-
-// Export JSON file
-async function doExport() {
-    try {
-        await apiDownload('/export?format=json&includeDeleted=false');
-        toast('Export downloaded');
-    } catch (e) {
-        toast(`Export failed: ${e.message}`);
-    }
-}
-
-// Import JSON file
-async function doImportFile(file) {
-    try {
-        const report = await apiPostImport(file);
-        toast(`Import complete — created: ${report.wouldCreate}, updated: ${report.wouldUpdate}, skipped: ${report.wouldSkip}. Android will sync on next sync.`);
-        loadTasks();
-    } catch (e) {
-        toast(`Import failed: ${e.message}`);
-    }
-}
-
-// Toast notification
-function toast(msg) {
-    const t = document.getElementById('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 4000);
 }
 
 // Wire controls

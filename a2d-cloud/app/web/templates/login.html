@@ -25,6 +25,22 @@
         <div id="server-health" class="health" style="margin-top:8px; font-size:0.9em;">
             Server health: <span id="server-health-status">checking...</span>
         </div>
+
+        <!-- Sign-up form (hidden by default) -->
+        <div id="signup-form" style="display:none; margin-top:16px; padding-top:16px; border-top:1px solid #eee;">
+            <h3 style="margin:0 0 12px 0; font-size:1rem;">Create Account</h3>
+            <label for="signup-name">Full Name</label>
+            <input type="text" id="signup-name" name="name" placeholder="Your name" required>
+            <label for="signup-email">Email</label>
+            <input type="email" id="signup-email" name="email" placeholder="you@example.com" required>
+            <label for="signup-pass">Password</label>
+            <input type="password" id="signup-pass" name="password" placeholder="your password" required minlength="6">
+            <button type="submit" id="signup-submit">Register</button>
+            <p style="margin-top:8px; font-size:0.85rem; color:#666;">
+                Already have an account? <button type="button" id="back-to-login">Sign in</button>
+            </p>
+        </div>
+        <button id="signup-btn" class="secondary" style="margin-top:12px;">Create Account</button>
     </div>
 
     <script>
@@ -81,6 +97,64 @@
         });
 
         document.addEventListener('DOMContentLoaded', checkServerHealth);
+
+        // --- Sign-up form toggling ---
+        const signupBtn = document.getElementById('signup-btn');
+        const signupForm = document.getElementById('signup-form');
+        const backToLoginBtn = document.getElementById('back-to-login');
+        const signupNameInput = document.getElementById('signup-name');
+        const signupEmailInput = document.getElementById('signup-email');
+        const signupPassInput = document.getElementById('signup-pass');
+        const signupSubmit = document.getElementById('signup-submit');
+
+        function showError(msg) {
+            errorDiv.textContent = msg;
+            errorDiv.style.display = 'block';
+        }
+
+        signupBtn.addEventListener('click', () => {
+            const hidden = signupForm.style.display === 'none';
+            signupForm.style.display = hidden ? 'block' : 'none';
+        });
+
+        backToLoginBtn.addEventListener('click', () => {
+            signupForm.style.display = 'none';
+        });
+
+        signupSubmit.addEventListener('click', async (e) => {
+            e.preventDefault();
+            const name = signupNameInput.value.trim();
+            const email = signupEmailInput.value.trim().toLowerCase();
+            const password = signupPassInput.value;
+
+            if (!name || !email || !password) {
+                showError('All fields are required');
+                return;
+            }
+
+            signupSubmit.disabled = true;
+            errorDiv.style.display = 'none';
+
+            try {
+                const response = await fetch('/v1/auth/signup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({ name, email, password })
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(errorText || `Signup failed (${response.status})`);
+                }
+
+                window.location.href = '/login';
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                signupSubmit.disabled = false;
+            }
+        });
+
     </script>
 </body>
 </html>
