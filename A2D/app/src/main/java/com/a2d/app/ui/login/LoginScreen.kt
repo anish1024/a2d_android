@@ -93,8 +93,7 @@ fun LoginScreen(
         ) {
             Checkbox(
                 checked = uiState.rememberMe,
-                onCheckedChange = { viewModel.onRememberMeChanged(it) },
-                modifier = Modifier.align(Alignment.Start)
+                onCheckedChange = { viewModel.onRememberMeChanged(it) }
             )
             Text(
                 text = "Remember me",

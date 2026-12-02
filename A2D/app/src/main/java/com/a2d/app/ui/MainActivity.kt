@@ -188,8 +188,10 @@ class MainActivity : ComponentActivity() {
                                         taskVm.moveActivity(taskId, activityId, up)
                                     },
                                     onSyncTask = { taskId ->
-                                        val message = taskVm.syncNow()
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        viewModelScope.launch {
+                                            val message = taskVm.syncNow()
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        }
                                     },
                                     onCreateSample = {
                                         val newId = System.currentTimeMillis()

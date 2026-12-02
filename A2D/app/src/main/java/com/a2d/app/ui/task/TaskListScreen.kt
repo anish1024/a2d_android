@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
@@ -100,7 +101,7 @@ fun TaskListScreen(
                     task = task,
                     isExpanded = expandedStates[task.id] ?: true,
                     isEditing = editingStates[task.id] ?: false,
-                    onHeaderClick = {
+                    onToggleExpand = {
                         expandedStates[task.id] = !(expandedStates[task.id] ?: true)
                     },
                     onEditingChange = { editing ->
@@ -141,7 +142,7 @@ fun TaskCard(
     task: Task,
     isExpanded: Boolean,
     isEditing: Boolean,
-    onHeaderClick: () -> Unit,
+    onToggleExpand: () -> Unit,
     onEditingChange: (Boolean) -> Unit,
     onSaveEdit: (String, String) -> Unit,
     onUpdateActivity: (Long, String) -> Unit,
@@ -209,7 +210,7 @@ fun TaskCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onHeaderClick() }
+                        .clickable { onToggleExpand() }
                 ) {
                     Text(
                         text = task.taskName,
@@ -225,10 +226,11 @@ fun TaskCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = { showMenu = true }) {
+                // Expand/Collapse button
+                IconButton(onClick = { onToggleExpand() }) {
                     Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "More options"
+                        imageVector = if (isExpanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+                        contentDescription = if (isExpanded) "Collapse task" else "Expand task"
                     )
                 }
                 DropdownMenu(

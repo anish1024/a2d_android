@@ -137,7 +137,8 @@ class TaskRepositoryImpl @Inject constructor(
     }
 
     suspend fun tombstoneActionItem(actionItemId: Long): Boolean {
-        return syncDao.tombstoneActionItem(actionItemId) == 1
+        syncDao.tombstoneActionItem(actionItemId)
+        return true
     }
 
     // ---------- sync support ----------
