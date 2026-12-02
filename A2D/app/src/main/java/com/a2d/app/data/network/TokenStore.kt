@@ -75,6 +75,42 @@ class TokenStore(private val context: Context) {
         prefs.edit().remove(KEY_TOKENS).apply()
     }
 
+    // ---------- remembered (auto-fill) credentials ----------
+    private val KEY_REMEMBERED_EMAIL by lazy { "remembered_email" }
+    private val KEY_REMEMBERED_PASSWORD by lazy { "remembered_password" }
+
+    data class RememberedCredentials(
+        val email: String,
+        val password: String
+    )
+
+    fun saveRememberedCredentials(email: String, password: String) {
+        val creds = RememberedCredentials(email = email, password = password)
+        prefs.edit().putString(KEY_REMEMBERED_EMAIL, gson.toJson(creds)).apply()
+    }
+
+    fun getRememberedEmail(): String {
+        val json = prefs.getString(KEY_REMEMBERED_EMAIL, null) ?: return ""
+        return try {
+            gson.fromJson(json, RememberedCredentials::class.java)?.email ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    fun getRememberedPassword(): String {
+        val json = prefs.getString(KEY_REMEMBERED_PASSWORD, null) ?: return ""
+        return try {
+            gson.fromJson(json, RememberedCredentials::class.java)?.password ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    fun clearRememberedCredentials() {
+        prefs.edit().remove(KEY_REMEMBERED_EMAIL).remove(KEY_REMEMBERED_PASSWORD).apply()
+    }
+
     fun isAuthenticated(): Boolean = getAccessToken().isNotBlank()
 
     fun getUserEmail(): String = getTokens()?.email ?: ""

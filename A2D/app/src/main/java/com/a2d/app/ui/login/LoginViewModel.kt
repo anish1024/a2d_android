@@ -48,6 +48,16 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             checkServerHealth()
         }
+
+        // Check for remembered credentials on initialization
+        val rememberedEmail = tokenStore.getRememberedEmail()
+        val rememberedPassword = tokenStore.getRememberedPassword()
+        if (rememberedEmail.isNotEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                email = rememberedEmail,
+                password = rememberedPassword
+            )
+        }
     }
 
     private fun checkServerHealth() {
@@ -108,6 +118,12 @@ class LoginViewModel @Inject constructor(
                             userId = body.userId,
                             email = _uiState.value.email
                         )
+                        // Save or clear remembered credentials based on "remember me" setting
+                        if (_uiState.value.rememberMe) {
+                            tokenStore.saveRememberedCredentials(_uiState.value.email, _uiState.value.password)
+                        } else {
+                            tokenStore.clearRememberedCredentials()
+                        }
                         // Auto-sync after login to converge with cloud (downloads web-imported data)
                         val syncResult = syncEngine.sync()
                         Log.d("LoginViewModel", "Post-login sync: $syncResult")
