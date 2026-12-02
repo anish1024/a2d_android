@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
                                         taskVm.moveActivity(taskId, activityId, up)
                                     },
                                     onSyncTask = { taskId ->
-                                        viewModelScope.launch {
+                                        coroutineScope.launch {
                                             val message = taskVm.syncNow()
                                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                         }
