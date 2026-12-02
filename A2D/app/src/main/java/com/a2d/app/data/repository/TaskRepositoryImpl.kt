@@ -109,11 +109,35 @@ class TaskRepositoryImpl @Inject constructor(
                 dirty = true
             )
         }
-        taskDao.insertOrUpdateTask(taskEntity, actionEntities)
+        // Use the tombstone-preserving insert method
+        saveTaskWithTombstonePreservation(taskEntity, actionEntities)
+    }
+
+    private suspend fun saveTaskWithTombstonePreservation(
+        task: TaskEntity,
+        items: List<ActionItemEntity>
+    ) {
+        taskDao.insertTaskEntity(task)
+        // Preserve tombstoned items: only tombstone (not delete) action items that are
+        // no longer present in the new list. Items with deleted=1 (tombstoned) will
+        // be sent to the cloud as dirty rows, ensuring the sync layer learns about
+        // the deletion.
+        val existingItems = syncDao.getActionItemsByTask(task.id)
+        val newIds = items.map { it.id }.filter { it != 0L }.toSet()
+        for (existing in existingItems) {
+            if (existing.id !in newIds && !existing.deleted) {
+                syncDao.tombstoneActionItem(existing.id)
+            }
+        }
+        taskDao.insertActionItems(items)
     }
 
     suspend fun deleteTask(id: Long): Boolean {
         return taskDao.tombstoneTask(id) > 0 && taskDao.tombstoneActionItemsForTask(id) > 0
+    }
+
+    suspend fun tombstoneActionItem(actionItemId: Long): Boolean {
+        return syncDao.tombstoneActionItem(actionItemId) == 1
     }
 
     // ---------- sync support ----------

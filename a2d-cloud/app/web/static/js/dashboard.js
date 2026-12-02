@@ -1,5 +1,6 @@
 // A2D Cloud Dashboard - task list with expandable activities + export/import
 const A2D_API_BASE = '/v1/sync';
+const A2D_AUTH_BASE = '/v1/auth';
 const A2D_TOKEN_KEY = 'tokens';
 
 function getToken() {
@@ -18,7 +19,7 @@ async function fetchUserInfo() {
     const token = getToken();
     if (!token) return;
     try {
-        const data = await apiGet('/me');
+        const data = await apiGetWithBase(A2D_AUTH_BASE, '/me');
         const name = data.name || data.email || '';
         const span = document.getElementById('userId');
         span.textContent = `Welcome ${name}!!`;
@@ -96,6 +97,17 @@ async function apiGet(path, params) {
     return resp.json();
 }
 
+async function apiGetWithBase(base, path, params) {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    const resp = await fetch(`${base}${path}${qs}`, {
+        headers: { 'Authorization': `Bearer ${getToken()}` }
+    });
+    if (!resp.ok) {
+        throw new Error(`API error ${resp.status}`);
+    }
+    return resp.json();
+}
+
 async function apiDownload(path) {
     const resp = await fetch(`${A2D_API_BASE}${path}`, {
         headers: { 'Authorization': `Bearer ${getToken()}` }
@@ -129,7 +141,6 @@ async function apiPostImport(file) {
     return resp.json();
 }
 
-// Export JSON file
 async function doExport() {
     try {
         await apiDownload('/export?format=json&includeDeleted=false');
@@ -139,7 +150,6 @@ async function doExport() {
     }
 }
 
-// Import JSON file
 async function doImportFile(file) {
     try {
         const report = await apiPostImport(file);
@@ -150,7 +160,6 @@ async function doImportFile(file) {
     }
 }
 
-// Load tasks from API and render them
 async function loadTasks() {
     try {
         const data = await apiGet('/tasks');
@@ -167,7 +176,6 @@ async function loadTasks() {
     }
 }
 
-// Toast notification
 function toast(msg) {
     const t = document.getElementById('toast');
     t.textContent = msg;
@@ -175,7 +183,18 @@ function toast(msg) {
     setTimeout(() => t.classList.remove('show'), 4000);
 }
 
-// Render tasks table rows
+function formatDate(ts) {
+    if (!ts) return '—';
+    const d = new Date(ts);
+    return isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+}
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str ?? '';
+    return div.innerHTML;
+}
+
 function renderTasks(tasks) {
     const tbody = document.getElementById('taskTableBody');
     tbody.innerHTML = '';
@@ -183,67 +202,81 @@ function renderTasks(tasks) {
         const tr = document.createElement('tr');
         tr.className = 'task-row';
         tr.dataset.taskSyncId = task.syncId;
-        tr.innerHTML = `
-            <td class="task-name"><strong>${escapeHtml(task.taskName)}</strong></td>
-            <td>${escapeHtml(task.description || '')}</td>
-            <td>${task.priority ?? 1}</td>
-            <td>${escapeHtml(task.context || 'No Context')}</td>
-            <td>${task.achieved ? 'Yes' : 'No'}</td>
-            <td>${formatDate(task.updatedAt)}</td>
-        `;
+
+        const cells = [];
+
+        cells.push(
+            `<td class="task-name"><strong>${escapeHtml(task.taskName)}</strong></td>`
+        );
+        cells.push(`<td>${escapeHtml(task.description || '')}</td>`);
+        cells.push(`<td>${task.priority ?? 1}</td>`);
+        cells.push(`<td>${escapeHtml(task.context || 'No Context')}</td>`);
+        cells.push(`<td>${task.achieved ? 'Yes' : 'No'}</td>`);
+        cells.push(`<td>${formatDate(task.updatedAt)}</td>`);
+
+        if (task.activities && task.activities.length > 0) {
+            cells.push(`<td><button class="icon-btn" onclick="toggleActivities('${task.syncId}')" title="Activities">→</button></td>`);
+            // Note: activity rows are shown in the sub-table toggled by click,
+            // NOT rendered here — to avoid duplicating data in the main table.
+        } else {
+            cells.push('<td style="color:#666;font-size:0.9em;">N.A.</td>');
+        }
+
+        tr.innerHTML = cells.join('');
         tr.querySelector('.task-name').style.cursor = 'pointer';
-        tr.addEventListener('click', () => toggleActivities(task.syncId));
         tbody.appendChild(tr);
     }
 }
 
-// Toggle activities sub-table for a task
 async function toggleActivities(taskSyncId) {
-    const existing = document.querySelector('.activity-subtable');
-    if (existing && existing.dataset.taskId === taskSyncId) {
+    const existing = document.querySelector(`.activity-subtable[data-task-id="${taskSyncId}"]`);
+    if (existing) {
         existing.remove();
         return;
     }
+
     try {
         const task = await apiGet(`/tasks/${taskSyncId}`);
-        if (task.activities && task.activities.length > 0) {
-            const sub = document.createElement('tr');
-            sub.className = 'activity-subtable';
-            sub.dataset.taskId = taskSyncId;
-            sub.innerHTML = `
+        const activities = task.activities || [];
+        const container = document.querySelector(`.task-row[data-task-sync-id="${taskSyncId}"]`);
+        if (!container) throw new Error('Task row not found');
+
+        let subHtml = '';
+        if (activities.length === 0) {
+            subHtml = `<td colspan="6" style="color:#666;font-size:0.9em;">N.A.</td>`;
+        } else {
+            const rowsHtml = activities.map(a => `
+                <tr>
+                    <td>${escapeHtml(a.description)}</td>
+                    <td>${a.achieved ? 'Yes' : 'No'}</td>
+                </tr>
+            `).join('');
+            subHtml = `
                 <td colspan="6">
-                    <div class="activity-detail">
-                        <div class="activity-title">Activities</div>
-                        <table class="activity-subtable">
-                            <thead>
-                                <tr>
-                                    <th>Activity</th>
-                                    <th>Achieved</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${task.activities.map(a => `
-                                    <tr>
-                                        <td>${escapeHtml(a.description)}</td>
-                                        <td>${a.achieved ? 'Yes' : 'No'}</td>
-                                    </tr>
-                                `).join('')}
-                            </tbody>
-                        </table>
-                    </div>
+                    <table class="activity-subtable-inner">
+                        <thead>
+                            <tr>
+                                <th>Activity</th>
+                                <th>Achieved</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
                 </td>
             `;
-            task.parentElement.insertBefore(sub, task.nextElementSibling);
         }
+
+        const sub = document.createElement('tr');
+        sub.className = 'activity-subtable';
+        sub.dataset.taskId = taskSyncId;
+        sub.innerHTML = subHtml;
+
+        container.insertAdjacentHTML('afterend', sub.outerHTML);
     } catch (e) {
         toast(`Failed to load activities: ${e.message}`);
     }
-}
-
-function formatDate(ts) {
-    if (!ts) return '—';
-    const d = new Date(ts);
-    return isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
 }
 
 function escapeHtml(str) {

@@ -44,7 +44,7 @@ replica** rather than a second, disconnected task store.
 7. **Offline-first preserved** — the app remains fully usable with no network; sync failures never
    block task operations.
 8. **Per-account isolation** — every registered account gets its own directory and authoritative
-   `tasks.db`; the control database holds only identity, device, token, archive, and quota metadata.
+   `tasks.db`; the control database holds identity, device, token, archive, **idempotency**, and quota metadata.
 
 Success criteria:
 
@@ -550,7 +550,7 @@ server-side state that affects convergence is stored in database tables, not in 
 | `devices.last_seen_at` | control DB | yes | session and device lifecycle |
 | `user_state.last_server_stamp` | tenant DB | yes | must commit atomically with the rows |
 | `user_state.schema_version` | tenant DB | yes | decides whether the file may be opened |
-| `idempotency_keys` | tenant DB | yes | replay check and merge must share one transaction |
+| `idempotency_keys` | control DB | yes | replay check and merge must share one transaction |
 | `archives` registry | control DB | yes | account-wide list, deletion, and retention |
 | `meta.json` | tenant folder | no | derived ops snapshot; safe to delete and regenerate |
 
@@ -1125,13 +1125,18 @@ user_storage(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
 archives(id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
          created_at INTEGER NOT NULL, kind TEXT NOT NULL, size_bytes INTEGER NOT NULL,
          sha256 TEXT NOT NULL, relpath TEXT NOT NULL, note TEXT);
+
+schema_migrations(version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+
+idempotency_keys(key TEXT PRIMARY KEY, response_json TEXT NOT NULL, created_at INTEGER NOT NULL);
 ```
 
 `devices.last_backup_at` is the client-reported diagnostic copy from §9.2.1; it is never used to
 select or merge rows. `user_storage` is an account-level registry/cache for folder bytes and schema
 version; the tenant's `user_state.schema_version` is authoritative. The archive registry is
 authoritative for listing and retention, while the archive files live under the owning tenant's
-folder.
+folder. `idempotency_keys` caches replay responses for safe retries; it lives in the control DB so a
+retried request can be resolved before opening a tenant session.
 
 ### 10.3 Tenant database
 
@@ -1165,7 +1170,6 @@ CREATE INDEX ix_action_items_server ON action_items(server_updated_at, id);
 CREATE INDEX ix_action_items_deleted ON action_items(deleted_at);
 CREATE INDEX ix_action_items_task ON action_items(task_id);
 
-idempotency_keys(key TEXT PRIMARY KEY, response_json TEXT NOT NULL, created_at INTEGER NOT NULL);
 ```
 
 `user_state` is a single row. `last_server_stamp` advances in the same transaction as the row writes

@@ -106,8 +106,12 @@ class TaskViewModel @Inject constructor(
     fun deleteActivity(taskId: Long, activityId: Long) {
         viewModelScope.launch {
             val task = repository.getTask(taskId) ?: return@launch
+            // 1. Tombstone the activity row in Room (deleted=1, dirty=1). This record
+            //    persists in the DB and is picked up by the cloud-sync dirty-rows upload.
+            repository.tombstoneActionItem(activityId)
+            // 2. Drop it from the in-memory list so saveTask() doesn't re-create it as
+            //    a live (deleted=0) entity and overwrite the tombstone.
             task.activities = task.activities.filterNot { it.id == activityId }
-
             task.processActivityWithGate(gateProcessor)
             repository.saveTask(task)
             recalculatePipeline()

@@ -9,7 +9,7 @@ data class TaskWithActionItems(
     @Embedded val task: TaskEntity,
     @Relation(
         parentColumn = "id",
-        entityColumn = "taskId"
+        entityColumn = "task_id"
     )
     val actionItems: List<ActionItemEntity>
 )

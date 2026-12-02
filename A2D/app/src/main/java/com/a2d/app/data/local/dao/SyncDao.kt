@@ -75,6 +75,7 @@ interface SyncDao {
     suspend fun maxActionItemUpdatedAt(): Long
 
     // ---------- upsert from download ----------
+
     @Upsert
     suspend fun upsertTask(entity: TaskEntity)
 
@@ -96,4 +97,17 @@ interface SyncDao {
 
     @Query("SELECT COALESCE(MAX(id), 0) + 1 FROM action_items")
     suspend fun nextActionItemId(): Long
+
+    // New: return list of action item ids for a given task (by task.id)
+    @Query("SELECT id FROM action_items WHERE task_id = :taskId")
+    suspend fun getActionItemIdsByTask(taskId: Long): List<Long>
+
+    // New: return list of action item entities for a given task (by task.id)
+    @Query("SELECT * FROM action_items WHERE task_id = :taskId")
+    suspend fun getActionItemsByTask(taskId: Long): List<ActionItemEntity>
+
+    // New: tombstone specific action item (preserve deleted state)
+    @Transaction
+    @Query("UPDATE action_items SET deleted = 1, dirty = 1 WHERE id = :actionItemId")
+    suspend fun tombstoneActionItem(actionItemId: Long)
 }

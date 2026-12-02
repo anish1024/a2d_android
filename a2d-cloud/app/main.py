@@ -33,6 +33,10 @@ app.mount("/static", StaticFiles(directory="app/web/static"), name="static")
 app.include_router(auth_router)
 app.include_router(sync_router)
 
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
 @app.get("/healthz")
 async def healthz():
     return {"status": "ok"}

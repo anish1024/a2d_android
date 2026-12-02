@@ -46,7 +46,7 @@ button.logout:hover {
 .welcome-text {
     margin-top: 4px;
     font-size: 14px;
-    color: #A6DBD6;
+    color: #3e948c;
 }
 
 .login-card p {
@@ -138,6 +138,30 @@ button:disabled {
     font-weight: 600;
 }
 
+
+
+.activity-subtable-inner {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 4px;
+    font-size: 13px;
+}
+
+.icon-btn {
+    background: transparent;
+    border: none;
+    color: #333;
+    font-size: 18px;
+    cursor: pointer;
+    padding: 2px 8px;
+    line-height: 1;
+}
+
+.icon-btn:hover {
+    background: #eee;
+    border-radius: 4px;
+}
+
 .toast {
     position: fixed;
     bottom: 24px;
@@ -162,7 +186,6 @@ input[type="file"] {
     margin: 12px 0;
 }
 
-/* Responsive adjustments for tablet / mobile */
 @media (max-width: 768px) {
     body {
         padding: 12px;

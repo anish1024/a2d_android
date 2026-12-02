@@ -41,10 +41,10 @@ interface TaskDao {
     @Query("UPDATE tasks SET deleted = 1, dirty = 1 WHERE id = :taskId")
     suspend fun tombstoneTask(taskId: Long): Int
 
-    @Query("UPDATE action_items SET deleted = 1, dirty = 1 WHERE taskId = :taskId")
+    @Query("UPDATE action_items SET deleted = 1, dirty = 1 WHERE task_id = :taskId")
     suspend fun tombstoneActionItemsForTask(taskId: Long): Int
 
-    @Query("DELETE FROM action_items WHERE taskId = :taskId")
+    @Query("DELETE FROM action_items WHERE task_id = :taskId")
     suspend fun deleteActionItemsByTaskId(taskId: Long)
 
     @Transaction
