@@ -28,6 +28,14 @@ interface SyncDao {
     @Query("SELECT * FROM action_items WHERE dirty = 1 ORDER BY id ASC LIMIT :limit")
     suspend fun getDirtyActionItems(limit: Int): List<ActionItemEntity>
 
+    @Transaction
+    @Query("SELECT * FROM tasks WHERE id = :taskId AND dirty = 1 LIMIT 1")
+    suspend fun getDirtyTaskById(taskId: Long): TaskEntity?
+
+    @Transaction
+    @Query("SELECT * FROM action_items WHERE task_id = :taskId AND dirty = 1 ORDER BY id ASC LIMIT :limit")
+    suspend fun getDirtyActionItemsByTask(taskId: Long, limit: Int): List<ActionItemEntity>
+
     // ---------- watermark ----------
 
     @Query("SELECT * FROM sync_state WHERE id = 1 LIMIT 1")
