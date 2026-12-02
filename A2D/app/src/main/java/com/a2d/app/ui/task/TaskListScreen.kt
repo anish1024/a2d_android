@@ -299,7 +299,7 @@ fun TaskCard(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
                 thickness = 1.dp,
-                color = Color(0xFFC5EDE9)
+                color = Color(0xFFCCCCCC)
             )
 
             if (isExpanded) {
@@ -359,7 +359,7 @@ fun TaskCard(
                                             .height(1.dp)
                                             .padding(horizontal = 12.dp),
                                         thickness = 1.dp,
-                                        color = Color(0xFFC5EDE9)
+                                        color = Color(0xFFCCCCCC)
                                     )
                                 }
                             }
@@ -483,7 +483,7 @@ fun ActivityRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 8.dp)
+            .padding(start = 8.dp, end = 8.dp)
             .graphicsLayer {
                 alpha = if (isDragging) 0.9f else 1f
                 scaleX = if (isDragging) 1.02f else 1f
@@ -521,10 +521,14 @@ fun ActivityRow(
                 .clickable { onToggleActivity(!activity.achieved) }
         )
         // 3-dot menu for Edit/Delete
-        IconButton(onClick = { showMenu = true }) {
+        IconButton(
+            onClick = { showMenu = true },
+            modifier = Modifier.clickable
+        ) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
-                contentDescription = "More options"
+                contentDescription = "More options",
+                modifier = Modifier.align(Alignment.End)
             )
         }
         DropdownMenu(
