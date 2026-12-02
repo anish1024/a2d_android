@@ -523,12 +523,11 @@ fun ActivityRow(
         // 3-dot menu for Edit/Delete
         IconButton(
             onClick = { showMenu = true },
-            modifier = Modifier.clickable
+            modifier = Modifier.clickable { showMenu = true }
         ) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
-                contentDescription = "More options",
-                modifier = Modifier.align(Alignment.End)
+                contentDescription = "More options"
             )
         }
         DropdownMenu(
