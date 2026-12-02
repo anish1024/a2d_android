@@ -20,6 +20,7 @@ import javax.inject.Inject
 data class LoginUiState(
     val email: String = "",
     val password: String = "",
+    val rememberMe: Boolean = false,
     val isContinueEnabled: Boolean = false,
     val emailError: String? = null,
     val passwordError: String? = null,
@@ -67,6 +68,10 @@ class LoginViewModel @Inject constructor(
             emailError = if (email.isNotEmpty() && !valid) "Invalid email address" else null,
             isContinueEnabled = valid && _uiState.value.password.isNotBlank()
         )
+    }
+
+    fun onRememberMeChanged(remember: Boolean) {
+        _uiState.value = _uiState.value.copy(rememberMe = remember)
     }
 
     fun onPasswordChanged(password: String) {

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -64,6 +65,7 @@ fun TaskListScreen(
     onMoveTask: (Long, Boolean) -> Unit,
     onMoveTaskActivity: (Long, Long, Boolean) -> Unit,
     onCreateSample: () -> Unit,
+    onSyncTask: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -120,6 +122,7 @@ fun TaskListScreen(
                     onDeleteTask = { onDeleteTask(task.id) },
                     onExportCsv = { exportTaskToCsv(context, task) },
                     onImportCsv = { showImportPlaceholder(context) },
+                    onSyncTask = { onSyncTask(task.id) },
                     onMoveTask = { taskId, up -> onMoveTask(taskId, up) },
                     onMoveTaskActivity = { taskId, activityId, up -> onMoveTaskActivity(taskId, activityId, up) },
                     isDragging = draggingTaskId == task.id,
@@ -149,6 +152,7 @@ fun TaskCard(
     onDeleteTask: () -> Unit,
     onExportCsv: () -> Unit,
     onImportCsv: () -> Unit,
+    onSyncTask: () -> Unit,
     onMoveTask: (Long, Boolean) -> Unit,
     onMoveTaskActivity: (Long, Long, Boolean) -> Unit,
     isDragging: Boolean,
@@ -346,6 +350,16 @@ fun TaskCard(
                                     },
                                     modifier = Modifier.animateItem()
                                 )
+                                if (!activity.achieved) {
+                                    HorizontalDivider(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .padding(horizontal = 12.dp),
+                                        thickness = 1.dp,
+                                        color = Color(0xFFC5EDE9)
+                                    )
+                                }
                             }
                         }
                         TaskActivityScrollbar(
@@ -362,6 +376,12 @@ fun TaskCard(
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Add activity")
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(onClick = onSyncTask) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sync")
                     }
                 }
             }

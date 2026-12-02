@@ -125,7 +125,7 @@ class SyncEngine @Inject constructor(
         val cursor = body.nextDownloadToken ?: ""
         syncDao.updateWatermarks(newTs, cursor)
 
-        return taskRows.size + itemRows.size
+        return taskRows.size
     }
 
     private suspend fun downloadUpdates(): Int {
@@ -145,7 +145,11 @@ class SyncEngine @Inject constructor(
 
             val body = response.body() ?: throw IllegalStateException("Empty response body")
             val rows = body.rows ?: emptyList()
-            total += rows.size
+            val taskRows = rows.filter { row ->
+                val rowMap = row as? Map<*, *> ?: return@filter false
+                rowMap.containsKey("taskName")
+            }
+            total += taskRows.size
 
             for (row in rows) {
                 val rowMap = row as? Map<*, *> ?: continue

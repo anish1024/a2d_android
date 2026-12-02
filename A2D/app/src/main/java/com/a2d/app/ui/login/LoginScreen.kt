@@ -87,6 +87,22 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = uiState.rememberMe,
+                onCheckedChange = { viewModel.onRememberMeChanged(it) },
+                modifier = Modifier.align(Alignment.Start)
+            )
+            Text(
+                text = "Remember me",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+
         Button(
             onClick = { viewModel.onContinueClicked() },
             enabled = uiState.isContinueEnabled && !uiState.isLoading,

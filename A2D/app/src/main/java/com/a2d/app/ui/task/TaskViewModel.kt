@@ -94,7 +94,7 @@ class TaskViewModel @Inject constructor(
             val newId = maxOf(maxExistingId, taskId * 10) + 1
             task.activities = task.activities + ActionItem(
                 id = newId,
-                description = "New activity"
+                description = ""
             )
 
             task.processActivityWithGate(gateProcessor)

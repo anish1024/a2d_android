@@ -5,8 +5,9 @@
 # Builds/installs are done by Gradle; this script only:
 #   1. finds adb,
 #   2. verifies a device is connected and authorized,
-#   3. installs the debug APK, and
-#   4. launches the app's launcher activity.
+#   3. builds the debug APK,
+#   4. installs the debug APK, and
+#   5. launches the app's launcher activity.
 #
 # The APK path is resolved relative to this script, so the script works from
 # any checkout location and from any current working directory.
@@ -86,7 +87,16 @@ if [ "$DEVICE_COUNT" -eq 0 ]; then
     exit 1
 fi
 
-# ========== 3. Install the APK ==========
+# ========== 3. Build the APK ==========
+echo "Building debug APK..."
+if ! (cd "$REPO_ROOT/A2D" && ./gradlew assembleDebug); then
+    echo ""
+    echo "ERROR: Gradle build failed."
+    exit 1
+fi
+echo ""
+
+# ========== 4. Install the APK ==========
 if [ ! -f "$APK_PATH" ]; then
     echo "ERROR: debug APK not found at:"
     echo "  $APK_PATH"
@@ -105,7 +115,7 @@ if ! "$ADB" install -r "$APK_PATH"; then
 fi
 echo ""
 
-# ========== 4. Launch the app ==========
+# ========== 5. Launch the app ==========
 echo "Launching $LAUNCH_COMPONENT ..."
 "$ADB" shell am start -n "$LAUNCH_COMPONENT"
 echo ""
