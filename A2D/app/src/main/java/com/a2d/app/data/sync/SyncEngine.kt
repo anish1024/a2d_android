@@ -147,14 +147,14 @@ class SyncEngine @Inject constructor(
             throw IllegalStateException("Upload failed: ${response.code()} $errBody")
         }
 
-        val body = response.body() ?: throw IllegalStateException("Empty response body")
-
         if (dirtyTasks.isNotEmpty()) syncDao.markTasksClean(dirtyTasks.map { it.id })
         if (dirtyItems.isNotEmpty()) syncDao.markActionItemsClean(dirtyItems.map { it.id })
 
-        val newTs = body.nextDownloadAt ?: System.currentTimeMillis()
-        val cursor = body.nextDownloadToken ?: ""
-        syncDao.updateWatermarks(newTs, cursor)
+        // Do NOT advance the download watermark here. The backup response's
+        // nextDownloadToken is exclusive (points after the last accepted row),
+        // so immediately downloading would skip the rows we just uploaded.
+        // downloadUpdates() picks them up from the old cursor and advances
+        // the watermark itself.
 
         return taskRows.size
     }
@@ -219,9 +219,9 @@ class SyncEngine @Inject constructor(
         if (dirtyTask != null) syncDao.markTasksClean(listOf(dirtyTask.id))
         if (dirtyItems.isNotEmpty()) syncDao.markActionItemsClean(dirtyItems.map { it.id })
 
-        val newTs = body.nextDownloadAt ?: System.currentTimeMillis()
-        val cursor = body.nextDownloadToken ?: ""
-        syncDao.updateWatermarks(newTs, cursor)
+        // Do NOT advance the download watermark here. downloadUpdates()
+        // picks up the just-uploaded rows from the old cursor and advances
+        // the watermark itself.
 
         return taskRows.size
     }
