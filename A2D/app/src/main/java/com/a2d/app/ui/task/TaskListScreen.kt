@@ -5,6 +5,8 @@ package com.a2d.app.ui.task
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -25,8 +27,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,14 +45,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import com.a2d.app.domain.model.ActionItem
 import com.a2d.app.domain.model.Task
+import com.a2d.app.ui.theme.SoftTeal
 
 @Composable
 fun TaskListScreen(
     tasks: List<Task>,
     milestoneOutput: Int,
+    welcomeText: String = "",
     onTaskClick: (Long) -> Unit,
     onToggleActivity: (Long, Long, Boolean) -> Unit,
     onAddActivity: (Long) -> Unit,
@@ -59,6 +67,7 @@ fun TaskListScreen(
     onMoveTask: (Long, Boolean) -> Unit,
     onMoveTaskActivity: (Long, Long, Boolean) -> Unit,
     onCreateSample: () -> Unit,
+    onSyncTask: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -73,8 +82,8 @@ fun TaskListScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (milestoneOutput == 1) "Milestone Complete [GATE 1]" else "Milestone Incomplete [GATE 0]",
-                color = if (milestoneOutput == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                text = "Welcome $welcomeText",
+                color = SoftTeal,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f)
             )
@@ -93,7 +102,7 @@ fun TaskListScreen(
                     task = task,
                     isExpanded = expandedStates[task.id] ?: true,
                     isEditing = editingStates[task.id] ?: false,
-                    onHeaderClick = {
+                    onToggleExpand = {
                         expandedStates[task.id] = !(expandedStates[task.id] ?: true)
                     },
                     onEditingChange = { editing ->
@@ -115,6 +124,7 @@ fun TaskListScreen(
                     onDeleteTask = { onDeleteTask(task.id) },
                     onExportCsv = { exportTaskToCsv(context, task) },
                     onImportCsv = { showImportPlaceholder(context) },
+                    onSyncTask = { onSyncTask(task.id) },
                     onMoveTask = { taskId, up -> onMoveTask(taskId, up) },
                     onMoveTaskActivity = { taskId, activityId, up -> onMoveTaskActivity(taskId, activityId, up) },
                     isDragging = draggingTaskId == task.id,
@@ -133,7 +143,7 @@ fun TaskCard(
     task: Task,
     isExpanded: Boolean,
     isEditing: Boolean,
-    onHeaderClick: () -> Unit,
+    onToggleExpand: () -> Unit,
     onEditingChange: (Boolean) -> Unit,
     onSaveEdit: (String, String) -> Unit,
     onUpdateActivity: (Long, String) -> Unit,
@@ -144,6 +154,7 @@ fun TaskCard(
     onDeleteTask: () -> Unit,
     onExportCsv: () -> Unit,
     onImportCsv: () -> Unit,
+    onSyncTask: (Long) -> Unit,
     onMoveTask: (Long, Boolean) -> Unit,
     onMoveTaskActivity: (Long, Long, Boolean) -> Unit,
     isDragging: Boolean,
@@ -169,7 +180,12 @@ fun TaskCard(
     }
 
     ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .border(
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(8.dp)
+            ),
         elevation = CardDefaults.elevatedCardElevation(
             defaultElevation = if (isDragging) 12.dp else 1.dp
         )
@@ -182,16 +198,18 @@ fun TaskCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Drag handle for task reordering
-                DragHandle(
-                    onMoveUp = { onMoveTask(task.id, true) },
-                    onMoveDown = { onMoveTask(task.id, false) },
-                    onDragStateChange = onDragStateChange
-                )
+                // Drag handle for task reordering - only visible in edit mode
+                if (isEditing) {
+                    DragHandle(
+                        onMoveUp = { onMoveTask(task.id, true) },
+                        onMoveDown = { onMoveTask(task.id, false) },
+                        onDragStateChange = onDragStateChange
+                    )
+                }
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onHeaderClick() }
+                        .clickable { onToggleExpand() }
                 ) {
                     Text(
                         text = task.taskName,
@@ -207,7 +225,17 @@ fun TaskCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = { showMenu = true }) {
+                // Expand/Collapse button
+                IconButton(onClick = { onToggleExpand() }) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+                        contentDescription = if (isExpanded) "Collapse task" else "Expand task"
+                    )
+                }
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.clickable { showMenu = true }
+                ) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = "More options"
@@ -229,6 +257,14 @@ fun TaskCard(
                                 contentDescription = null
                             )
                         }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Sync") },
+                        onClick = {
+                            showMenu = false
+                            onSyncTask(task.id)
+                        },
+                        leadingIcon = { Icon(Icons.Filled.MoreVert, contentDescription = null) }
                     )
                     DropdownMenuItem(
                         text = { Text("Export CSV") },
@@ -273,6 +309,15 @@ fun TaskCard(
                 }
             }
 
+            // Divider separating task header from activity list body
+            HorizontalDivider(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                thickness = 0.5.dp,
+                color = SoftTeal
+            )
+
             if (isExpanded) {
                 Column(
                     modifier = Modifier
@@ -297,24 +342,6 @@ fun TaskCard(
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        Button(onClick = { exitEditMode() }) {
-                            Icon(
-                                imageVector = Icons.Filled.Done,
-                                contentDescription = "Save",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Save")
-                        }
-                        Button(onClick = { exitEditMode(saveChanges = false) }) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Cancel",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Cancel")
-                        }
                     }
 
                     Box(
@@ -324,7 +351,7 @@ fun TaskCard(
                     ) {
                         LazyColumn(
                             state = activityListState,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(0.dp)
                         ) {
                             items(task.activities, key = { it.id }) { activity ->
                                 ActivityRow(
@@ -333,12 +360,24 @@ fun TaskCard(
                                     onMoveDown = { onMoveTaskActivity(task.id, activity.id, false) },
                                     onToggleActivity = { onToggleActivity(activity.id, it) },
                                     onDelete = { onDeleteActivity(activity.id) },
+                                    onUpdateActivity = { newDesc -> onUpdateActivity(activity.id, newDesc) },
+                                    isEditing = isEditing,
                                     isDragging = draggingActivityId == activity.id,
                                     onDragStateChange = { dragging ->
                                         draggingActivityId = if (dragging) activity.id else null
                                     },
                                     modifier = Modifier.animateItem()
                                 )
+                                if (!activity.achieved) {
+                                    HorizontalDivider(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .padding(horizontal = 12.dp),
+                                        thickness = 1.dp,
+                                        color = Color(0xFFCCCCCC)
+                                    )
+                                }
                             }
                         }
                         TaskActivityScrollbar(
@@ -356,6 +395,7 @@ fun TaskCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Add activity")
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }
@@ -440,36 +480,43 @@ fun ActivityRow(
     onMoveDown: () -> Unit,
     onToggleActivity: (Boolean) -> Unit,
     onDelete: () -> Unit,
+    onUpdateActivity: (String) -> Unit,
+    isEditing: Boolean = false,
     isDragging: Boolean = false,
     onDragStateChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showMenu by remember { mutableStateOf(false) }
+    var editingActivity by remember { mutableStateOf(false) }
+    var draftDescription by remember(activity.id) { mutableStateOf(activity.description) }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
             .graphicsLayer {
                 alpha = if (isDragging) 0.9f else 1f
                 scaleX = if (isDragging) 1.02f else 1f
                 scaleY = if (isDragging) 1.02f else 1f
             }
-            .background(
-                if (isDragging) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                } else {
-                    Color.Transparent
-                }
-            )
     ) {
-        // Drag handle for activity reordering
-        DragHandle(
-            onMoveUp = onMoveUp,
-            onMoveDown = onMoveDown,
-            onDragStateChange = onDragStateChange
-        )
+        // Drag handle for activity reordering - only visible in edit mode
+        if (isEditing) {
+            DragHandle(
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown,
+                onDragStateChange = onDragStateChange
+            )
+        }
         Text(
-            text = activity.description,
-            style = MaterialTheme.typography.bodyLarge,
+            text = if (editingActivity) draftDescription else activity.description,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = TextUnit(
+                    MaterialTheme.typography.titleMedium.fontSize.value - 1f,
+                    TextUnitType.Sp
+                ),
+            ),
             color = if (activity.achieved) {
                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
             } else {
@@ -484,12 +531,65 @@ fun ActivityRow(
                 .weight(1f)
                 .clickable { onToggleActivity(!activity.achieved) }
         )
-        IconButton(onClick = onDelete) {
+        // 3-dot menu for Edit/Delete
+        IconButton(
+            onClick = { showMenu = true },
+            modifier = Modifier.clickable { showMenu = true }
+        ) {
             Icon(
-                imageVector = Icons.Filled.Delete,
-                contentDescription = "Delete activity",
-                tint = MaterialTheme.colorScheme.error
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "More options"
             )
+        }
+        DropdownMenu(
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("Edit") },
+                onClick = {
+                    showMenu = false
+                    editingActivity = true
+                },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }
+            )
+            DropdownMenuItem(
+                text = { Text("Delete") },
+                onClick = {
+                    showMenu = false
+                    onDelete()
+                },
+                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) }
+            )
+        }
+    }
+
+    // Edit mode for activity description
+    if (editingActivity) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            OutlinedTextField(
+                value = draftDescription,
+                onValueChange = { draftDescription = it },
+                label = { Text("Description") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Button(onClick = { editingActivity = false }) {
+                    Text("Cancel")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = {
+                    onUpdateActivity(draftDescription)
+                    editingActivity = false
+                }) {
+                    Text("Save")
+                }
+            }
         }
     }
 }

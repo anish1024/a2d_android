@@ -33,6 +33,10 @@ app.mount("/static", StaticFiles(directory="app/web/static"), name="static")
 app.include_router(auth_router)
 app.include_router(sync_router)
 
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
 @app.get("/healthz")
 async def healthz():
     return {"status": "ok"}
@@ -45,6 +49,10 @@ async def readyz():
 async def login_page():
     return FileResponse("app/web/templates/login.html")
 
+@app.get("/dashboard")
+async def dashboard_page():
+    return FileResponse("app/web/templates/dashboard.html")
+
 @app.get("/")
 async def root():
-    return {"service": "a2d-cloud", "version": "0.1.0", "login": "/login"}
+    return FileResponse("app/web/templates/dashboard.html")

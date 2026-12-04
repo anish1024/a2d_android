@@ -14,7 +14,8 @@ data class Task(
     override var activities: List<ActionItem> = emptyList(),
     val syncId: String = "",
     val updatedAt: Long = 0L,
-    val dirty: Boolean = false
+    val dirty: Boolean = false,
+    val deleted: Boolean = false
 ) : ActivityAchieved, ActivityProcessor {
 
     /**

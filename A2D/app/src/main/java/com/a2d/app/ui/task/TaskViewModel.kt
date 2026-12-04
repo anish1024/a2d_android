@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
 
 @HiltViewModel
@@ -38,6 +39,13 @@ class TaskViewModel @Inject constructor(
 
     private val _milestoneOutput = MutableStateFlow(0)
     val milestoneOutput: StateFlow<Int> = _milestoneOutput.asStateFlow()
+
+    init {
+        // Auto-sync on app start (when task list first loads) for bidirectional convergence
+        viewModelScope.launch(Dispatchers.IO) {
+            syncEngine.sync()
+        }
+    }
 
     fun selectTask(taskId: Long) {
         selectedTaskId.value = taskId
@@ -86,7 +94,7 @@ class TaskViewModel @Inject constructor(
             val newId = maxOf(maxExistingId, taskId * 10) + 1
             task.activities = task.activities + ActionItem(
                 id = newId,
-                description = "New activity"
+                description = ""
             )
 
             task.processActivityWithGate(gateProcessor)
@@ -98,8 +106,12 @@ class TaskViewModel @Inject constructor(
     fun deleteActivity(taskId: Long, activityId: Long) {
         viewModelScope.launch {
             val task = repository.getTask(taskId) ?: return@launch
+            // 1. Tombstone the activity row in Room (deleted=1, dirty=1). This record
+            //    persists in the DB and is picked up by the cloud-sync dirty-rows upload.
+            repository.tombstoneActionItem(activityId)
+            // 2. Drop it from the in-memory list so saveTask() doesn't re-create it as
+            //    a live (deleted=0) entity and overwrite the tombstone.
             task.activities = task.activities.filterNot { it.id == activityId }
-
             task.processActivityWithGate(gateProcessor)
             repository.saveTask(task)
             recalculatePipeline()
@@ -244,5 +256,23 @@ class TaskViewModel @Inject constructor(
         val currentTasks = repository.getTaskSnapshot()
         val pipelineResult = pipelineProcessor.evaluateTaskList(currentTasks)
         _milestoneOutput.value = pipelineResult.output
+    }
+
+    /**
+     * Triggers a cloud sync attempt for a specific task via the real SyncEngine.
+     * Only uploads that task's dirty rows (task + its action items), then downloads updates.
+     *
+     * Returns a user-facing status string describing the sync outcome.
+     */
+    suspend fun syncNowForTask(taskId: Long): String {
+        val result = syncEngine.syncTask(taskId)
+        return when (result) {
+            is SyncResult.Success ->
+                "Task sync OK: uploaded ${result.uploaded}, downloaded ${result.downloaded}"
+            is SyncResult.Failure ->
+                "Task sync failed: ${result.message}"
+            SyncResult.Offline ->
+                "Task sync offline"
+        }
     }
 }

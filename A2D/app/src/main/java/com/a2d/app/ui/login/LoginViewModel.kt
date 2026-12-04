@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.a2d.app.data.network.ApiClient
 import com.a2d.app.data.network.TokenStore
 import com.a2d.app.data.network.HealthResponse
+import com.a2d.app.data.network.SyncResult
+import com.a2d.app.data.sync.SyncEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,7 @@ import javax.inject.Inject
 data class LoginUiState(
     val email: String = "",
     val password: String = "",
+    val rememberMe: Boolean = false,
     val isContinueEnabled: Boolean = false,
     val emailError: String? = null,
     val passwordError: String? = null,
@@ -29,7 +32,8 @@ data class LoginUiState(
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val apiClient: ApiClient,
-    private val tokenStore: TokenStore
+    private val tokenStore: TokenStore,
+    private val syncEngine: SyncEngine
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -43,6 +47,16 @@ class LoginViewModel @Inject constructor(
         // Check server health on initialization
         viewModelScope.launch(Dispatchers.IO) {
             checkServerHealth()
+        }
+
+        // Check for remembered credentials on initialization
+        val rememberedEmail = tokenStore.getRememberedEmail()
+        val rememberedPassword = tokenStore.getRememberedPassword()
+        if (rememberedEmail.isNotEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                email = rememberedEmail,
+                password = rememberedPassword
+            )
         }
     }
 
@@ -64,6 +78,10 @@ class LoginViewModel @Inject constructor(
             emailError = if (email.isNotEmpty() && !valid) "Invalid email address" else null,
             isContinueEnabled = valid && _uiState.value.password.isNotBlank()
         )
+    }
+
+    fun onRememberMeChanged(remember: Boolean) {
+        _uiState.value = _uiState.value.copy(rememberMe = remember)
     }
 
     fun onPasswordChanged(password: String) {
@@ -100,6 +118,15 @@ class LoginViewModel @Inject constructor(
                             userId = body.userId,
                             email = _uiState.value.email
                         )
+                        // Save or clear remembered credentials based on "remember me" setting
+                        if (_uiState.value.rememberMe) {
+                            tokenStore.saveRememberedCredentials(_uiState.value.email, _uiState.value.password)
+                        } else {
+                            tokenStore.clearRememberedCredentials()
+                        }
+                        // Auto-sync after login to converge with cloud (downloads web-imported data)
+                        val syncResult = syncEngine.sync()
+                        Log.d("LoginViewModel", "Post-login sync: $syncResult")
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
                             loginSucceeded = true

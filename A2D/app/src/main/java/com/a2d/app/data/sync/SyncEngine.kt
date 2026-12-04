@@ -58,8 +58,39 @@ class SyncEngine @Inject constructor(
         }
     }
 
+    /**
+     * Task-specific quick sync: uploads only the dirty rows belonging to [taskId]
+     * (the task itself plus its action items), then downloads updates.
+     */
+    suspend fun syncTask(taskId: Long): SyncResult {
+        if (!tokenStore.isAuthenticated()) {
+            _status.value = SyncState.Error("Not authenticated")
+            return SyncResult.Failure("Not authenticated")
+        }
+
+        _status.value = SyncState.Syncing
+        return try {
+            val result = withContext(Dispatchers.IO) {
+                performSyncRoundTripForTask(taskId)
+            }
+            if (result is SyncResult.Success) {
+                _status.value = SyncState.Success(uploaded = result.uploaded, downloaded = result.downloaded)
+            }
+            result
+        } catch (e: Exception) {
+            _status.value = SyncState.Error(e.message ?: "Sync failed")
+            SyncResult.Failure(e.message ?: "Sync failed")
+        }
+    }
+
     private suspend fun performSyncRoundTrip(): SyncResult {
         val uploaded = uploadDirtyRows()
+        val downloaded = downloadUpdates()
+        return SyncResult.Success(uploaded = uploaded, downloaded = downloaded)
+    }
+
+    private suspend fun performSyncRoundTripForTask(taskId: Long): SyncResult {
+        val uploaded = uploadDirtyRowsForTask(taskId)
         val downloaded = downloadUpdates()
         return SyncResult.Success(uploaded = uploaded, downloaded = downloaded)
     }
@@ -116,16 +147,108 @@ class SyncEngine @Inject constructor(
             throw IllegalStateException("Upload failed: ${response.code()} $errBody")
         }
 
+        // Mark only accepted rows as clean (rows rejected by server stay dirty)
+        val responseBody = response.body()
+        if (responseBody != null) {
+            val taskIdBySyncId = dirtyTasks.associate { it.syncId to it.id }
+            val itemIdBySyncId = dirtyItems.associate { it.syncId to it.id }
+            val acceptedTaskIds = responseBody.accepted
+                .mapNotNull { it["syncId"] as? String }
+                .mapNotNull { taskIdBySyncId[it] }
+            val acceptedItemIds = responseBody.accepted
+                .mapNotNull { it["syncId"] as? String }
+                .mapNotNull { itemIdBySyncId[it] }
+            if (acceptedTaskIds.isNotEmpty()) syncDao.markTasksClean(acceptedTaskIds)
+            if (acceptedItemIds.isNotEmpty()) syncDao.markActionItemsClean(acceptedItemIds)
+        }
+
+        // Do NOT advance the download watermark here. The backup response's
+        // nextDownloadToken is exclusive (points after the last accepted row),
+        // so immediately downloading would skip the rows we just uploaded.
+        // downloadUpdates() picks them up from the old cursor and advances
+        // the watermark itself.
+
+        return taskRows.size
+    }
+
+    private suspend fun uploadDirtyRowsForTask(taskId: Long): Int {
+        val dirtyTask = syncDao.getDirtyTaskById(taskId)
+        val dirtyItems = syncDao.getDirtyActionItemsByTask(taskId, MAX_BATCH_ROWS)
+
+        val taskRows: List<SyncRow> = dirtyTask?.let { entity ->
+            listOf(
+                SyncRow(
+                    syncId = entity.syncId.ifBlank { UUID.randomUUID().toString() },
+                    updatedAt = entity.updatedAt,
+                    deleted = entity.deleted,
+                    taskName = entity.taskName,
+                    description = entity.description,
+                    priority = entity.priority,
+                    context = entity.context,
+                    achieved = entity.achieved,
+                    creationTime = entity.creationTime
+                )
+            )
+        } ?: emptyList()
+
+        val taskSyncIdById = if (dirtyTask != null) {
+            mapOf(dirtyTask.id to dirtyTask.syncId)
+        } else {
+            emptyMap()
+        }
+
+        val itemRows: List<SyncRow> = dirtyItems.map { entity ->
+            val taskSyncId = taskSyncIdById[entity.taskId] ?: entity.syncId
+            SyncRow(
+                syncId = entity.syncId.ifBlank { UUID.randomUUID().toString() },
+                updatedAt = entity.updatedAt,
+                deleted = entity.deleted,
+                description = entity.description,
+                achieved = entity.achieved,
+                taskSyncId = taskSyncId
+            )
+        }
+
+        val request = SyncBackupRequest(
+            tables = mapOf(
+                "tasks" to taskRows,
+                "action_items" to itemRows
+            ),
+            lastBackupAt = syncDao.getSyncState()?.lastBackupAt ?: 0L
+        )
+        android.util.Log.d("A2D_Sync", "TASK-SYNC REQUEST BODY: ${request.tables}")
+
+        val idempotencyKey = UUID.randomUUID().toString()
+        val response: Response<SyncBackupResponse> = apiClient.api.syncBackup(
+            idempotencyKey = idempotencyKey,
+            request = request
+        ).execute()
+
+        if (!response.isSuccessful) {
+            val errBody = try { response.errorBody()?.string() } catch (_: Exception) { null }
+            android.util.Log.e("A2D_Sync", "Task upload failed ${response.code()}: $errBody")
+            throw IllegalStateException("Task upload failed: ${response.code()} $errBody")
+        }
+
         val body = response.body() ?: throw IllegalStateException("Empty response body")
 
-        if (dirtyTasks.isNotEmpty()) syncDao.markTasksClean(dirtyTasks.map { it.id })
-        if (dirtyItems.isNotEmpty()) syncDao.markActionItemsClean(dirtyItems.map { it.id })
+        // Mark only accepted rows as clean (rows rejected by server stay dirty)
+        val taskIdBySyncId = dirtyTask?.let { mapOf(it.syncId to it.id) } ?: emptyMap()
+        val itemIdBySyncId = dirtyItems.associate { it.syncId to it.id }
+        val acceptedTaskIds = body.accepted
+            .mapNotNull { it["syncId"] as? String }
+            .mapNotNull { taskIdBySyncId[it] }
+        val acceptedItemIds = body.accepted
+            .mapNotNull { it["syncId"] as? String }
+            .mapNotNull { itemIdBySyncId[it] }
+        if (acceptedTaskIds.isNotEmpty()) syncDao.markTasksClean(acceptedTaskIds)
+        if (acceptedItemIds.isNotEmpty()) syncDao.markActionItemsClean(acceptedItemIds)
 
-        val newTs = body.nextDownloadAt ?: System.currentTimeMillis()
-        val cursor = body.nextDownloadToken ?: ""
-        syncDao.updateWatermarks(newTs, cursor)
+        // Do NOT advance the download watermark here. downloadUpdates()
+        // picks up the just-uploaded rows from the old cursor and advances
+        // the watermark itself.
 
-        return taskRows.size + itemRows.size
+        return taskRows.size
     }
 
     private suspend fun downloadUpdates(): Int {
@@ -145,7 +268,11 @@ class SyncEngine @Inject constructor(
 
             val body = response.body() ?: throw IllegalStateException("Empty response body")
             val rows = body.rows ?: emptyList()
-            total += rows.size
+            val taskRows = rows.filter { row ->
+                val rowMap = row as? Map<*, *> ?: return@filter false
+                rowMap.containsKey("taskName")
+            }
+            total += taskRows.size
 
             for (row in rows) {
                 val rowMap = row as? Map<*, *> ?: continue
@@ -161,13 +288,14 @@ class SyncEngine @Inject constructor(
                         id = newId,
                         taskName = taskMap["taskName"]?.toString() ?: "",
                         description = taskMap["description"]?.toString() ?: "",
-                        priority = taskMap["priority"]?.toString()?.toInt() ?: 1,
+                        priority = (taskMap["priority"] as? Number)?.toInt() ?: 1,
                         context = taskMap["context"]?.toString() ?: "No Context",
                         achieved = taskMap["achieved"] as? Boolean ?: false,
                         creationTime = taskMap["creationTime"]?.toString() ?: "",
                         syncId = syncId,
-                        updatedAt = taskMap["updatedAt"]?.toString()?.toLong() ?: 0L,
-                        deleted = taskMap["deleted"] as? Boolean ?: false,
+                        updatedAt = (taskMap["updatedAt"] as? Number)?.toLong() ?: 0L,
+                        // Preserve locally-deleted flag if server does not provide one
+                        deleted = taskMap["deleted"] as? Boolean ?: existing?.deleted ?: false,
                         dirty = false
                     )
                     syncDao.upsertTask(entity)
@@ -184,8 +312,9 @@ class SyncEngine @Inject constructor(
                         description = itemMap["description"]?.toString() ?: "",
                         achieved = itemMap["achieved"] as? Boolean ?: false,
                         syncId = syncId,
-                        updatedAt = itemMap["updatedAt"]?.toString()?.toLong() ?: 0L,
-                        deleted = itemMap["deleted"] as? Boolean ?: false,
+                        updatedAt = (itemMap["updatedAt"] as? Number)?.toLong() ?: 0L,
+                        // Preserve locally-deleted flag if server does not provide one
+                        deleted = itemMap["deleted"] as? Boolean ?: existing?.deleted ?: false,
                         dirty = false
                     )
                     syncDao.upsertActionItem(entity)

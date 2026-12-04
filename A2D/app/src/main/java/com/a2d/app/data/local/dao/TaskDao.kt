@@ -38,13 +38,13 @@ interface TaskDao {
     @androidx.room.Upsert
     suspend fun upsertActionItem(item: ActionItemEntity)
 
-    @Query("UPDATE tasks SET deleted = 1, dirty = 1 WHERE id = :taskId")
-    suspend fun tombstoneTask(taskId: Long): Int
+    @Query("UPDATE tasks SET deleted = 1, dirty = 1, updated_at = :now WHERE id = :taskId")
+    suspend fun tombstoneTask(taskId: Long, now: Long): Int
 
-    @Query("UPDATE action_items SET deleted = 1, dirty = 1 WHERE taskId = :taskId")
-    suspend fun tombstoneActionItemsForTask(taskId: Long): Int
+    @Query("UPDATE action_items SET deleted = 1, dirty = 1, updated_at = :now WHERE task_id = :taskId")
+    suspend fun tombstoneActionItemsForTask(taskId: Long, now: Long): Int
 
-    @Query("DELETE FROM action_items WHERE taskId = :taskId")
+    @Query("DELETE FROM action_items WHERE task_id = :taskId")
     suspend fun deleteActionItemsByTaskId(taskId: Long)
 
     @Transaction

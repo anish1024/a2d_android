@@ -12,15 +12,15 @@ import androidx.room.PrimaryKey
         ForeignKey(
             entity = TaskEntity::class,
             parentColumns = ["id"],
-            childColumns = ["taskId"],
+            childColumns = ["task_id"],
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["taskId"])]
+    indices = [Index(value = ["task_id"])]
 )
 data class ActionItemEntity(
     @PrimaryKey val id: Long,
-    val taskId: Long,
+    @ColumnInfo(name = "task_id") val taskId: Long,
     val description: String,
     val achieved: Boolean,
     @ColumnInfo(name = "sync_id") val syncId: String = "",

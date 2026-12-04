@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
                                 TaskListScreen(
                                     tasks = tasks,
                                     milestoneOutput = milestone,
+                                    welcomeText = authVm.userEmail,
                                     onTaskClick = { taskId ->
                                         navController.navigate("taskDetail/$taskId")
                                     },
@@ -185,6 +186,12 @@ class MainActivity : ComponentActivity() {
                                     onMoveTask = { taskId, up -> taskVm.moveTask(taskId, up) },
                                     onMoveTaskActivity = { taskId, activityId, up ->
                                         taskVm.moveActivity(taskId, activityId, up)
+                                    },
+                                    onSyncTask = { taskId ->
+                                        coroutineScope.launch {
+                                            val message = taskVm.syncNowForTask(taskId)
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        }
                                     },
                                     onCreateSample = {
                                         val newId = System.currentTimeMillis()
@@ -221,6 +228,9 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onMoveTaskActivity = { taskId, activityId, up ->
                                     taskVm.moveActivity(taskId, activityId, up)
+                                },
+                                onUpdateActivity = { id, activityId, newDesc ->
+                                    taskVm.updateActivity(id, activityId, newDesc)
                                 }
                             )
                         }

@@ -2,18 +2,187 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>A2D Cloud Login</title>
+    <title>A2D Cloud</title>
     <link rel="stylesheet" href="/static/css/login.css">
 </head>
 <body>
     <div class="login-card">
-        <h1>Welcome to A2D</h1>
-        <p>Enter your email to continue.</p>
-        <form id="login-form" method="POST" action="/auth/login">
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" placeholder="you@example.com" required>
-            <button type="submit">Continue with Email</button>
-        </form>
+        <!-- Login Panel -->
+        <div id="login-panel">
+            <h1>Welcome to A2D</h1>
+            <p>Enter your credentials to continue.</p>
+
+            <form id="login-form">
+                <label for="email">Email</label>
+                <input type="email" id="email" name="email" placeholder="you@example.com" required>
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" placeholder="your password" required>
+                <button type="submit" id="login-submit">Login</button>
+            </form>
+
+            <div id="login-error" class="error" style="display:none;"></div>
+            <div id="login-loading" style="display:none;">
+                <span>Logging in...</span>
+            </div>
+
+            <div class="bottom-row">
+                <div id="server-status" class="server-status">Server status: <span id="server-health-status">checking...</span></div>
+                <button id="signup-btn" class="secondary">Sign-Up</button>
+            </div>
+        </div>
+
+        <!-- Signup Panel -->
+        <div id="signup-panel" style="display:none;">
+            <h1>Sign-Up</h1>
+            <p>Enter your details to register.</p>
+
+            <form id="signup-form">
+                <label for="signup-name">Full Name</label>
+                <input type="text" id="signup-name" name="name" placeholder="Your name" required>
+                <label for="signup-email">Email</label>
+                <input type="email" id="signup-email" name="email" placeholder="you@example.com" required>
+                <label for="signup-pass">Password</label>
+                <input type="password" id="signup-pass" name="password" placeholder="your password" required minlength="6">
+                <button type="submit" id="signup-submit">Sign-Up</button>
+            </form>
+
+            <div id="signup-error" class="error" style="display:none;"></div>
+            <div id="signup-loading" style="display:none;">
+                <span>Creating account...</span>
+            </div>
+            <button id="back-to-login" class="secondary">Back to Login</button>
+        </div>
     </div>
+
+    <script>
+        // --- Shared elements ---
+        const errorDiv = document.getElementById('login-error'); // reused for both panels
+        const healthSpan = document.getElementById('server-health-status');
+
+        // --- Login panel elements ---
+        const loginPanel = document.getElementById('login-panel');
+        const signupPanel = document.getElementById('signup-panel');
+        const loginForm = document.getElementById('login-form');
+        const emailInput = document.getElementById('email');
+        const passwordInput = document.getElementById('password');
+        const loginBtn = document.getElementById('login-submit');
+        const loginLoadingDiv = document.getElementById('login-loading');
+
+        // --- Signup panel elements ---
+        const signupForm = document.getElementById('signup-form');
+        const signupNameInput = document.getElementById('signup-name');
+        const signupEmailInput = document.getElementById('signup-email');
+        const signupPassInput = document.getElementById('signup-pass');
+        const signupSubmit = document.getElementById('signup-submit');
+        const signupLoadingDiv = document.getElementById('signup-loading');
+
+        async function checkServerHealth() {
+            try {
+                const resp = await fetch('/healthz');
+                const data = await resp.json();
+                healthSpan.textContent = data.status === 'ok' ? 'online' : 'offline';
+            } catch (e) {
+                healthSpan.textContent = 'offline';
+            }
+        }
+
+        function showError(msg) {
+            errorDiv.textContent = msg;
+            errorDiv.style.display = 'block';
+        }
+
+        function hideError() {
+            errorDiv.style.display = 'none';
+        }
+
+        function showLoginPanel() {
+            signupPanel.style.display = 'none';
+            loginPanel.style.display = 'block';
+        }
+
+        function showSignupPanel() {
+            loginPanel.style.display = 'none';
+            signupPanel.style.display = 'block';
+        }
+
+        // --- Login form submit ---
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = emailInput.value.trim();
+            const password = passwordInput.value.trim();
+            if (!email || !password) return;
+
+            loginBtn.disabled = true;
+            hideError();
+            loginLoadingDiv.style.display = 'block';
+
+            try {
+                const response = await fetch('/v1/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({ email, password })
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(errorText || `Login failed (${response.status})`);
+                }
+
+                const data = await response.json();
+                localStorage.setItem('tokens', data.access_token);
+                window.location.href = '/dashboard';
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                loginBtn.disabled = false;
+                loginLoadingDiv.style.display = 'none';
+            }
+        });
+
+        // --- Signup form submit ---
+        signupForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = signupNameInput.value.trim();
+            const email = signupEmailInput.value.trim().toLowerCase();
+            const password = signupPassInput.value;
+
+            if (!name || !email || !password) {
+                showError('All fields are required');
+                return;
+            }
+
+            signupSubmit.disabled = true;
+            hideError();
+            signupLoadingDiv.style.display = 'block';
+
+            try {
+                const response = await fetch('/v1/auth/signup', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({ name, email, password })
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(errorText || `Signup failed (${response.status})`);
+                }
+
+                // Redirect to login page (could also auto-login, but spec says redirect to /login)
+                window.location.href = '/login';
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                signupSubmit.disabled = false;
+                signupLoadingDiv.style.display = 'none';
+            }
+        });
+
+        // --- Panel toggling ---
+        document.getElementById('signup-btn').addEventListener('click', showSignupPanel);
+        document.getElementById('back-to-login').addEventListener('click', showLoginPanel);
+
+        // --- Init ---
+        document.addEventListener('DOMContentLoaded', checkServerHealth);
+    </script>
 </body>
 </html>

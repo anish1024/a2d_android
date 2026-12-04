@@ -52,7 +52,7 @@ The full behavioural specification is in
 4. **Backend: FastAPI + SQLAlchemy 2.x.** A small **control database** (SQLite WAL by default,
    Postgres optional via `A2D_DATABASE_URL`) holds only identity, devices, refresh tokens, archive
    metadata, storage quota, and a schema-version registry (the tenant's `user_state` remains
-   authoritative). Passwords are Argon2id; sessions use short-lived
+   authoritative). The control DB is also the place for an **idempotency replay cache** (`idempotency_keys`), so a retried request can be resolved before opening a tenant session. Passwords are Argon2id; sessions use short-lived
    access JWTs plus rotating, hashed refresh tokens per device. Accounts are invite-only
    (`app.cli create-user`). OIDC is not used in v1.
 5. **Ingress is Cloudflare Tunnel on the existing Cloudflare account.** A `cloudflared` process

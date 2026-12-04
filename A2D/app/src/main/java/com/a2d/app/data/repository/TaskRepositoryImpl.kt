@@ -94,7 +94,7 @@ class TaskRepositoryImpl @Inject constructor(
             creationTime = timestamp,
             syncId = task.syncId.ifBlank { UUID.randomUUID().toString() },
             updatedAt = now,
-            deleted = false,
+            deleted = task.deleted,
             dirty = true
         )
         val actionEntities = task.activities.map {
@@ -105,15 +105,40 @@ class TaskRepositoryImpl @Inject constructor(
                 achieved = it.achieved,
                 syncId = it.syncId.ifBlank { UUID.randomUUID().toString() },
                 updatedAt = now,
-                deleted = false,
+                deleted = it.deleted,
                 dirty = true
             )
         }
-        taskDao.insertOrUpdateTask(taskEntity, actionEntities)
+        // Use the tombstone-preserving insert method
+        saveTaskWithTombstonePreservation(taskEntity, actionEntities)
+    }
+
+    private suspend fun saveTaskWithTombstonePreservation(
+        task: TaskEntity,
+        items: List<ActionItemEntity>
+    ) {
+        taskDao.insertTaskEntity(task)
+        // Preserve tombstoned items: only tombstone (not delete) action items that are
+        // no longer present in the new list. Items with deleted=1 (tombstoned) will
+        // be sent to the cloud as dirty rows, ensuring the sync layer learns about
+        // the deletion.
+        val existingItems = syncDao.getActionItemsByTask(task.id)
+        val newIds = items.map { it.id }.filter { it != 0L }.toSet()
+        for (existing in existingItems) {
+            if (existing.id !in newIds && !existing.deleted) {
+                syncDao.tombstoneActionItem(existing.id, System.currentTimeMillis())
+            }
+        }
+        taskDao.insertActionItems(items)
     }
 
     suspend fun deleteTask(id: Long): Boolean {
-        return taskDao.tombstoneTask(id) > 0 && taskDao.tombstoneActionItemsForTask(id) > 0
+        return taskDao.tombstoneTask(id, System.currentTimeMillis()) > 0 && taskDao.tombstoneActionItemsForTask(id, System.currentTimeMillis()) > 0
+    }
+
+    suspend fun tombstoneActionItem(actionItemId: Long): Boolean {
+        syncDao.tombstoneActionItem(actionItemId, System.currentTimeMillis())
+        return true
     }
 
     // ---------- sync support ----------
@@ -142,7 +167,8 @@ class TaskRepositoryImpl @Inject constructor(
             syncId = this.syncId,
             updatedAt = this.updatedAt,
             dirty = this.dirty,
-            taskSyncId = "" // populated by the SyncEngine when building the sync frame
+            taskSyncId = "",
+            deleted = this.deleted
         )
 
     private fun com.a2d.app.data.local.entity.TaskEntity.toDomain(): Task =
@@ -156,6 +182,7 @@ class TaskRepositoryImpl @Inject constructor(
             creationTime = this.creationTime,
             syncId = this.syncId,
             updatedAt = this.updatedAt,
-            dirty = this.dirty
+            dirty = this.dirty,
+            deleted = this.deleted
         )
 }

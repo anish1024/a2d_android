@@ -30,6 +30,9 @@ class AuthViewModel @Inject constructor(
     private val _isAuthenticated = MutableStateFlow(tokenStore.isAuthenticated())
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
 
+    /** Email of the currently logged-in user, or empty string if none. */
+    val userEmail: String get() = tokenStore.getUserEmail()
+
     init {
         _isAuthenticated.value = tokenStore.isAuthenticated()
     }
@@ -38,8 +41,15 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 apiClient.api.logout().execute()
+                // Clear local tokens and mark as not authenticated
+                tokenStore.clearTokens()
+                _isAuthenticated.value = false
+                _logoutState.value = LogoutState.Success
             } catch (_: Exception) {
                 // Ignore network errors; clear local tokens regardless.
+                tokenStore.clearTokens()
+                _isAuthenticated.value = false
+                _logoutState.value = LogoutState.Error("Logout failed")
             }
         }
     }

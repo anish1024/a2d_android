@@ -28,6 +28,14 @@ interface SyncDao {
     @Query("SELECT * FROM action_items WHERE dirty = 1 ORDER BY id ASC LIMIT :limit")
     suspend fun getDirtyActionItems(limit: Int): List<ActionItemEntity>
 
+    @Transaction
+    @Query("SELECT * FROM tasks WHERE id = :taskId AND dirty = 1 LIMIT 1")
+    suspend fun getDirtyTaskById(taskId: Long): TaskEntity?
+
+    @Transaction
+    @Query("SELECT * FROM action_items WHERE task_id = :taskId AND dirty = 1 ORDER BY id ASC LIMIT :limit")
+    suspend fun getDirtyActionItemsByTask(taskId: Long, limit: Int): List<ActionItemEntity>
+
     // ---------- watermark ----------
 
     @Query("SELECT * FROM sync_state WHERE id = 1 LIMIT 1")
@@ -75,6 +83,7 @@ interface SyncDao {
     suspend fun maxActionItemUpdatedAt(): Long
 
     // ---------- upsert from download ----------
+
     @Upsert
     suspend fun upsertTask(entity: TaskEntity)
 
@@ -96,4 +105,17 @@ interface SyncDao {
 
     @Query("SELECT COALESCE(MAX(id), 0) + 1 FROM action_items")
     suspend fun nextActionItemId(): Long
+
+    // New: return list of action item ids for a given task (by task.id)
+    @Query("SELECT id FROM action_items WHERE task_id = :taskId")
+    suspend fun getActionItemIdsByTask(taskId: Long): List<Long>
+
+    // New: return list of action item entities for a given task (by task.id)
+    @Query("SELECT * FROM action_items WHERE task_id = :taskId")
+    suspend fun getActionItemsByTask(taskId: Long): List<ActionItemEntity>
+
+    // New: tombstone specific action item (preserve deleted state)
+    @Transaction
+    @Query("UPDATE action_items SET deleted = 1, dirty = 1, updated_at = :now WHERE id = :actionItemId")
+    suspend fun tombstoneActionItem(actionItemId: Long, now: Long)
 }
