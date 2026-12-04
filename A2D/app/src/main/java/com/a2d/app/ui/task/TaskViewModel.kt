@@ -257,4 +257,22 @@ class TaskViewModel @Inject constructor(
         val pipelineResult = pipelineProcessor.evaluateTaskList(currentTasks)
         _milestoneOutput.value = pipelineResult.output
     }
+
+    /**
+     * Triggers a cloud sync attempt for a specific task via the real SyncEngine.
+     * Only uploads that task's dirty rows (task + its action items), then downloads updates.
+     *
+     * Returns a user-facing status string describing the sync outcome.
+     */
+    suspend fun syncNowForTask(taskId: Long): String {
+        val result = syncEngine.syncTask(taskId)
+        return when (result) {
+            is SyncResult.Success ->
+                "Task sync OK: uploaded ${result.uploaded}, downloaded ${result.downloaded}"
+            is SyncResult.Failure ->
+                "Task sync failed: ${result.message}"
+            SyncResult.Offline ->
+                "Task sync offline"
+        }
+    }
 }

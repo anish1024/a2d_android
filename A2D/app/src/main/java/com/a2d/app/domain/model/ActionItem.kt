@@ -7,5 +7,6 @@ data class ActionItem(
     val syncId: String = "",
     val updatedAt: Long = 0L,
     val dirty: Boolean = false,
-    val taskSyncId: String = ""
+    val taskSyncId: String = "",
+    val deleted: Boolean = false
 ) : ActivityAchieved

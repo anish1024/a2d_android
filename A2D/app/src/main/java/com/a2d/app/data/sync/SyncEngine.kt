@@ -147,8 +147,20 @@ class SyncEngine @Inject constructor(
             throw IllegalStateException("Upload failed: ${response.code()} $errBody")
         }
 
-        if (dirtyTasks.isNotEmpty()) syncDao.markTasksClean(dirtyTasks.map { it.id })
-        if (dirtyItems.isNotEmpty()) syncDao.markActionItemsClean(dirtyItems.map { it.id })
+        // Mark only accepted rows as clean (rows rejected by server stay dirty)
+        val responseBody = response.body()
+        if (responseBody != null) {
+            val taskIdBySyncId = dirtyTasks.associate { it.syncId to it.id }
+            val itemIdBySyncId = dirtyItems.associate { it.syncId to it.id }
+            val acceptedTaskIds = responseBody.accepted
+                .mapNotNull { it["syncId"] as? String }
+                .mapNotNull { taskIdBySyncId[it] }
+            val acceptedItemIds = responseBody.accepted
+                .mapNotNull { it["syncId"] as? String }
+                .mapNotNull { itemIdBySyncId[it] }
+            if (acceptedTaskIds.isNotEmpty()) syncDao.markTasksClean(acceptedTaskIds)
+            if (acceptedItemIds.isNotEmpty()) syncDao.markActionItemsClean(acceptedItemIds)
+        }
 
         // Do NOT advance the download watermark here. The backup response's
         // nextDownloadToken is exclusive (points after the last accepted row),
@@ -179,7 +191,11 @@ class SyncEngine @Inject constructor(
             )
         } ?: emptyList()
 
-        val taskSyncIdById = dirtyTask?.let { it.id to it.syncId }?.toMap() ?: emptyMap()
+        val taskSyncIdById = if (dirtyTask != null) {
+            mapOf(dirtyTask.id to dirtyTask.syncId)
+        } else {
+            emptyMap()
+        }
 
         val itemRows: List<SyncRow> = dirtyItems.map { entity ->
             val taskSyncId = taskSyncIdById[entity.taskId] ?: entity.syncId
@@ -216,8 +232,17 @@ class SyncEngine @Inject constructor(
 
         val body = response.body() ?: throw IllegalStateException("Empty response body")
 
-        if (dirtyTask != null) syncDao.markTasksClean(listOf(dirtyTask.id))
-        if (dirtyItems.isNotEmpty()) syncDao.markActionItemsClean(dirtyItems.map { it.id })
+        // Mark only accepted rows as clean (rows rejected by server stay dirty)
+        val taskIdBySyncId = dirtyTask?.let { mapOf(it.syncId to it.id) } ?: emptyMap()
+        val itemIdBySyncId = dirtyItems.associate { it.syncId to it.id }
+        val acceptedTaskIds = body.accepted
+            .mapNotNull { it["syncId"] as? String }
+            .mapNotNull { taskIdBySyncId[it] }
+        val acceptedItemIds = body.accepted
+            .mapNotNull { it["syncId"] as? String }
+            .mapNotNull { itemIdBySyncId[it] }
+        if (acceptedTaskIds.isNotEmpty()) syncDao.markTasksClean(acceptedTaskIds)
+        if (acceptedItemIds.isNotEmpty()) syncDao.markActionItemsClean(acceptedItemIds)
 
         // Do NOT advance the download watermark here. downloadUpdates()
         // picks up the just-uploaded rows from the old cursor and advances

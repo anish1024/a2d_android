@@ -116,6 +116,6 @@ interface SyncDao {
 
     // New: tombstone specific action item (preserve deleted state)
     @Transaction
-    @Query("UPDATE action_items SET deleted = 1, dirty = 1 WHERE id = :actionItemId")
-    suspend fun tombstoneActionItem(actionItemId: Long)
+    @Query("UPDATE action_items SET deleted = 1, dirty = 1, updated_at = :now WHERE id = :actionItemId")
+    suspend fun tombstoneActionItem(actionItemId: Long, now: Long)
 }

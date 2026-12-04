@@ -189,7 +189,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSyncTask = { taskId ->
                                         coroutineScope.launch {
-                                            val message = taskVm.syncNow()
+                                            val message = taskVm.syncNowForTask(taskId)
                                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                                         }
                                     },

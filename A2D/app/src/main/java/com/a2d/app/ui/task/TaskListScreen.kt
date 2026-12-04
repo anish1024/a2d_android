@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import com.a2d.app.domain.model.ActionItem
 import com.a2d.app.domain.model.Task
+import com.a2d.app.ui.theme.SoftTeal
 
 @Composable
 fun TaskListScreen(
@@ -82,7 +83,7 @@ fun TaskListScreen(
         ) {
             Text(
                 text = "Welcome $welcomeText",
-                color = Color(0xFFA6DBD6),
+                color = SoftTeal,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f)
             )
@@ -153,7 +154,7 @@ fun TaskCard(
     onDeleteTask: () -> Unit,
     onExportCsv: () -> Unit,
     onImportCsv: () -> Unit,
-    onSyncTask: () -> Unit,
+    onSyncTask: (Long) -> Unit,
     onMoveTask: (Long, Boolean) -> Unit,
     onMoveTaskActivity: (Long, Long, Boolean) -> Unit,
     isDragging: Boolean,
@@ -182,10 +183,8 @@ fun TaskCard(
         modifier = modifier
             .fillMaxWidth()
             .border(
-                BorderStroke(
-                    color = Color(0xFF555555),
-                    width = 2.dp
-                )
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(8.dp)
             ),
         elevation = CardDefaults.elevatedCardElevation(
             defaultElevation = if (isDragging) 12.dp else 1.dp
@@ -233,6 +232,15 @@ fun TaskCard(
                         contentDescription = if (isExpanded) "Collapse task" else "Expand task"
                     )
                 }
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.clickable { showMenu = true }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = "More options"
+                    )
+                }
                 DropdownMenu(
                     expanded = showMenu,
                     onDismissRequest = { showMenu = false }
@@ -249,6 +257,14 @@ fun TaskCard(
                                 contentDescription = null
                             )
                         }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Sync") },
+                        onClick = {
+                            showMenu = false
+                            onSyncTask(task.id)
+                        },
+                        leadingIcon = { Icon(Icons.Filled.MoreVert, contentDescription = null) }
                     )
                     DropdownMenuItem(
                         text = { Text("Export CSV") },
@@ -298,8 +314,8 @@ fun TaskCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp),
-                thickness = 1.dp,
-                color = Color(0xFFCCCCCC)
+                thickness = 0.5.dp,
+                color = SoftTeal
             )
 
             if (isExpanded) {
@@ -380,11 +396,6 @@ fun TaskCard(
                         Text("Add activity")
                     }
                     Spacer(modifier = Modifier.height(4.dp))
-                    OutlinedButton(onClick = onSyncTask) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sync")
-                    }
                 }
             }
         }
@@ -483,7 +494,7 @@ fun ActivityRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 8.dp, end = 8.dp)
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
             .graphicsLayer {
                 alpha = if (isDragging) 0.9f else 1f
                 scaleX = if (isDragging) 1.02f else 1f
@@ -555,7 +566,7 @@ fun ActivityRow(
 
     // Edit mode for activity description
     if (editingActivity) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
             OutlinedTextField(
                 value = draftDescription,
                 onValueChange = { draftDescription = it },

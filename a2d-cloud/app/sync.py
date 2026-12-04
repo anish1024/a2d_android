@@ -168,7 +168,7 @@ def sync_backup(
                     continue
 
                 existing = session.execute(
-                    text(f"SELECT server_updated_at FROM {table_name} WHERE id = :id"),
+                    text(f"SELECT updated_at FROM {table_name} WHERE id = :id"),
                     {"id": sync_id},
                 ).fetchone()
 
@@ -228,10 +228,12 @@ def sync_backup(
                     last_accepted_id = str(sync_id)
 
                 else:
-                    existing_server_updated_at = existing[0]
+                    existing_updated_at = existing[0]
 
-                    # If server version is newer (server stamp > client updated_at), keep server version
-                    if existing_server_updated_at > client_updated_at:
+                    # LWW comparison is on the client clock domain: compare the
+                    # existing row's updated_at (last client-accepted timestamp)
+                    # against the incoming client's updatedAt.
+                    if existing_updated_at > client_updated_at:
                         rejected.append({**row_data, "_reason": "server version newer (LWW)"})
                         continue
 
