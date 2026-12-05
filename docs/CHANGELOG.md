@@ -6,8 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 - Status: Current
 - Owner: project maintainer
-- Last updated: 2026-11-24
-- Last verified against: code baseline after FEAT-0003 logout implementation
+- Last updated: 2026-12-05
+- Last verified against: code baseline after offline login (FEAT-0004) changes
 
 ## [Unreleased]
 
@@ -142,6 +142,49 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ### Removed
 
 ### Security
+
+## [1.1.0] — 2026-12-05 — versionCode 2
+
+Offline user login: local accounts (email/password) and a 6-digit PIN, with the PIN settable from
+the task list 3-dot menu (below "Sync").
+
+### Added
+
+- Local Room `users` table (DB version 4 via `MIGRATION_3_4`): `UserEntity` (user_id,
+  email, password_hash, pin_hash, group), `UserDao`, and `UserRepositoryImpl` with salted
+  SHA-256 hashing for the password and the 6-digit PIN; plaintext credentials are never persisted.
+- Local auth state in `TokenStore` (`local_user_id`, `local_authenticated`).
+  `TokenStore.isAuthenticated()` checks only the cloud access token; `AuthViewModel` additionally
+  honors the local authenticated flag.
+- Cloud login now provisions a local user record (id + email + password hash) on the first
+  successful login, so the account can sign in offline later.
+- Offline fallback in `LoginViewModel.attemptOfflineLogin()`: when the network is unavailable,
+  login with email/password (or PIN) is verified against the Room `users` table.
+- PIN mode in `LoginScreen` ("Login with PIN (offline)") routes directly to local PIN
+  verification; `LoginViewModel.onContinueClicked()` short-circuits to `attemptOfflineLogin()`
+  when `usePin` is set.
+- PIN setup from the task list top-bar 3-dot menu (below "Sync"): new **Set PIN** item opens a
+  `PinSetupDialog`; the entered 6-digit PIN is validated and stored salted on the local user
+  record.
+
+### Changed
+
+- `A2DDatabase` version bumped 3 → 4 (`MIGRATION_3_4` creates the `users` table).
+- `AuthViewModel` gained `loginOffline`, `loginWithPin`, `provisionLocalAccount`, `setPin`,
+  `hasPin`, `getLocalUserId`, offline-aware `isAuthenticated`/`logout`, and a `userEmail`
+  getter that reflects the locally provisioned email.
+
+### Release notes (user-facing)
+
+Users can now sign in offline with their email/password or with their 6-digit PIN. The first cloud
+login provisions a local account; the PIN can also be set later from the task list 3-dot menu
+(below "Sync").
+
+### Build & verification
+
+- Code baseline: pending (all changes uncommitted at time of writing)
+- Commit: pending
+- Tests: `./gradlew test` → BUILD SUCCESSFUL
 
 ## [1.0.0] — 2026-11-06 — versionCode 1
 

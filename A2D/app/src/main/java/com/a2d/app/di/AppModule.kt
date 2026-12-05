@@ -4,6 +4,7 @@ import android.content.Context
 import com.a2d.app.data.local.A2DDatabase
 import com.a2d.app.data.local.dao.TaskDao
 import com.a2d.app.data.local.dao.SyncDao
+import com.a2d.app.data.local.dao.UserDao
 import com.a2d.app.data.network.ApiClient
 import com.a2d.app.data.network.TokenStore
 import com.a2d.app.data.sync.SyncEngine
@@ -32,6 +33,12 @@ object AppModule {
     @Provides
     fun provideSyncDao(database: A2DDatabase): SyncDao {
         return database.syncDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideUserDao(database: A2DDatabase): UserDao {
+        return database.userDao()
     }
 
     @Provides

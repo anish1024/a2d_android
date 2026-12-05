@@ -7,6 +7,7 @@ import com.a2d.app.data.network.ApiClient
 import com.a2d.app.data.network.TokenStore
 import com.a2d.app.data.network.HealthResponse
 import com.a2d.app.data.network.SyncResult
+import com.a2d.app.data.repository.UserRepositoryImpl
 import com.a2d.app.data.sync.SyncEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,15 @@ data class LoginUiState(
     val passwordError: String? = null,
     val isLoading: Boolean = false,
     val loginError: String? = null,
+    val loginSucceeded: Boolean = false,
+    val usePin: Boolean = false,
+    val pin: String = ""
+)
+
+data class PinLoginUiState(
+    val pin: String = "",
+    val error: String? = null,
+    val isLoading: Boolean = false,
     val loginSucceeded: Boolean = false
 )
 
@@ -33,7 +43,8 @@ data class LoginUiState(
 class LoginViewModel @Inject constructor(
     private val apiClient: ApiClient,
     private val tokenStore: TokenStore,
-    private val syncEngine: SyncEngine
+    private val syncEngine: SyncEngine,
+    private val userRepository: UserRepositoryImpl
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -42,6 +53,9 @@ class LoginViewModel @Inject constructor(
     // Server health status
     private val _serverHealthy = MutableStateFlow(true)
     val serverHealthy: StateFlow<Boolean> = _serverHealthy.asStateFlow()
+
+    private val _pinState = MutableStateFlow(PinLoginUiState())
+    val pinState = _pinState.asStateFlow()
 
     init {
         // Check server health on initialization
@@ -92,6 +106,17 @@ class LoginViewModel @Inject constructor(
         )
     }
 
+    fun onUsePinChanged(usePin: Boolean) {
+        _uiState.value = _uiState.value.copy(usePin = usePin)
+    }
+
+    fun onPinChanged(pin: String) {
+        _uiState.value = _uiState.value.copy(
+            pin = pin,
+            isContinueEnabled = pin.length == 6
+        )
+    }
+
     fun onContinueClicked() {
         if (!_uiState.value.isContinueEnabled || _uiState.value.isLoading) return
 
@@ -101,6 +126,23 @@ class LoginViewModel @Inject constructor(
         )
 
         viewModelScope.launch(Dispatchers.IO) {
+            // PIN mode is inherently offline — go straight to local PIN verification.
+            if (_uiState.value.usePin) {
+                val offlineError = attemptOfflineLogin()
+                if (offlineError == null) {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        loginSucceeded = true
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        loginError = offlineError
+                    )
+                }
+                return@launch
+            }
+
             try {
                 val response: Response<com.a2d.app.data.network.AuthResponse> =
                     apiClient.api.login(
@@ -124,6 +166,14 @@ class LoginViewModel @Inject constructor(
                         } else {
                             tokenStore.clearRememberedCredentials()
                         }
+                        // Provision the local account so offline login works after this
+                        // first successful cloud login (email + password verification).
+                        userRepository.upsertLocalUser(
+                            userId = body.userId,
+                            email = _uiState.value.email,
+                            password = _uiState.value.password
+                        )
+                        tokenStore.saveLocalUserId(body.userId)
                         // Auto-sync after login to converge with cloud (downloads web-imported data)
                         val syncResult = syncEngine.sync()
                         Log.d("LoginViewModel", "Post-login sync: $syncResult")
@@ -145,11 +195,45 @@ class LoginViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 Log.e("LoginViewModel", "Login request failed", e)
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    loginError = "Unable to connect. Check your internet and try again."
-                )
+                // Offline: fall back to local account verification (email+password or PIN)
+                val offlineError = attemptOfflineLogin()
+                if (offlineError == null) {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        loginSucceeded = true
+                    )
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        loginError = offlineError
+                    )
+                }
             }
+        }
+    }
+
+    private suspend fun attemptOfflineLogin(): String? {
+        return if (_uiState.value.email.isNotBlank()) {
+            // Offline email + password verification against the local users table
+            val user = userRepository.getUserByEmail(_uiState.value.email)
+                ?: return "No offline account found for this email."
+            if (!userRepository.verifyPassword(user, _uiState.value.password)) {
+                return "Incorrect password."
+            }
+            tokenStore.saveLocalUserId(user.userId)
+            tokenStore.setLocalAuthenticated(true)
+            null
+        } else {
+            // Offline PIN login
+            val state = _pinState.value
+            if (state.pin.length != 6) return "Enter a 6-digit PIN."
+            val userId = tokenStore.getLocalUserId()
+            val user = userId?.let { userRepository.getUser(it) }
+            if (user == null) return "No offline account found."
+            if (user.pinHash.isBlank()) return "No PIN set for this account."
+            if (!userRepository.verifyPin(user, state.pin)) return "Incorrect PIN."
+            tokenStore.setLocalAuthenticated(true)
+            null
         }
     }
 }

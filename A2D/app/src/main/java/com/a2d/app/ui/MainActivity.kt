@@ -6,16 +6,19 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavType
 import kotlinx.coroutines.launch
@@ -45,10 +48,10 @@ class MainActivity : ComponentActivity() {
                 val backStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = backStackEntry?.destination?.route
                 val onTaskList = currentRoute == "taskList" || currentRoute?.startsWith("taskDetail/") == true
-                // onLogin removed; login is no longer the start destination
                 val context = LocalContext.current
                 val authVm: AuthViewModel = hiltViewModel()
                 val logoutState by authVm.logoutState.collectAsState()
+
                 LaunchedEffect(logoutState) {
                     if (logoutState is LogoutState.Success) {
                         authVm.resetLogoutState()
@@ -58,13 +61,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                
-                // Auth gate - prevent access to taskList and logicGate without authentication
+
+                // Auth gate
                 LaunchedEffect(authVm.isAuthenticated.value) {
                     val isAuth = authVm.isAuthenticated.value
-                    val currentRoute = navController.currentBackStackEntry?.destination?.route
-                    
-                    if (!isAuth && (currentRoute == "taskList" || currentRoute?.startsWith("taskDetail/") == true || currentRoute == "logicGate")) {
+                    val route = navController.currentBackStackEntry?.destination?.route
+                    if (!isAuth && (route == "taskList" || route?.startsWith("taskDetail/") == true || route == "logicGate")) {
                         navController.navigate("login") {
                             popUpTo("taskList") { inclusive = true }
                             launchSingleTop = true
@@ -124,6 +126,7 @@ class MainActivity : ComponentActivity() {
                             val tasks by taskVm.tasks.collectAsState()
                             val milestone by taskVm.milestoneOutput.collectAsState()
                             var showMenu by remember { mutableStateOf(false) }
+                            var showPinDialog by remember { mutableStateOf(false) }
                             val coroutineScope = rememberCoroutineScope()
 
                             Scaffold(
@@ -150,6 +153,14 @@ class MainActivity : ComponentActivity() {
                                                     leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) }
                                                 )
                                                 DropdownMenuItem(
+                                                    text = { Text("Set PIN") },
+                                                    onClick = {
+                                                        showMenu = false
+                                                        showPinDialog = true
+                                                    },
+                                                    leadingIcon = { Icon(Icons.Filled.MoreVert, contentDescription = null) }
+                                                )
+                                                DropdownMenuItem(
                                                     text = { Text("Sign Out") },
                                                     onClick = {
                                                         showMenu = false
@@ -166,27 +177,15 @@ class MainActivity : ComponentActivity() {
                                     tasks = tasks,
                                     milestoneOutput = milestone,
                                     welcomeText = authVm.userEmail,
-                                    onTaskClick = { taskId ->
-                                        navController.navigate("taskDetail/$taskId")
-                                    },
-                                    onToggleActivity = { taskId, activityId, achieved ->
-                                        taskVm.toggleActivity(taskId, activityId, achieved)
-                                    },
+                                    onTaskClick = { taskId -> navController.navigate("taskDetail/$taskId") },
+                                    onToggleActivity = { taskId, activityId, achieved -> taskVm.toggleActivity(taskId, activityId, achieved) },
                                     onAddActivity = { taskId -> taskVm.addActivity(taskId) },
-                                    onDeleteActivity = { taskId, activityId ->
-                                        taskVm.deleteActivity(taskId, activityId)
-                                    },
+                                    onDeleteActivity = { taskId, activityId -> taskVm.deleteActivity(taskId, activityId) },
                                     onDeleteTask = { taskId -> taskVm.deleteTask(taskId) },
-                                    onSaveEdit = { taskId, name, description ->
-                                        taskVm.updateTask(taskId, name, description)
-                                    },
-                                    onUpdateActivity = { taskId, activityId, description ->
-                                        taskVm.updateActivity(taskId, activityId, description)
-                                    },
+                                    onSaveEdit = { taskId, name, description -> taskVm.updateTask(taskId, name, description) },
+                                    onUpdateActivity = { taskId, activityId, description -> taskVm.updateActivity(taskId, activityId, description) },
                                     onMoveTask = { taskId, up -> taskVm.moveTask(taskId, up) },
-                                    onMoveTaskActivity = { taskId, activityId, up ->
-                                        taskVm.moveActivity(taskId, activityId, up)
-                                    },
+                                    onMoveTaskActivity = { taskId, activityId, up -> taskVm.moveActivity(taskId, activityId, up) },
                                     onSyncTask = { taskId ->
                                         coroutineScope.launch {
                                             val message = taskVm.syncNowForTask(taskId)
@@ -198,6 +197,27 @@ class MainActivity : ComponentActivity() {
                                         taskVm.createSampleTask(newId, "Task #$newId", 1)
                                     },
                                     modifier = Modifier.padding(innerPadding)
+                                )
+                            }
+
+                            // PIN setup dialog - shown within taskList scope where all vars are available
+                            if (showPinDialog) {
+                                PinSetupDialog(
+                                    title = "Set Offline PIN",
+                                    onPinSet = { pin ->
+                                        showPinDialog = false
+                                        coroutineScope.launch {
+                                            val userId = authVm.getLocalUserId()
+                                            if (userId != null) {
+                                                val ok = authVm.setPin(userId, pin)
+                                                val msg = if (ok) "PIN set successfully" else "PIN must be 6 digits"
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "No user account found. Sign in first.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    onCancel = { showPinDialog = false }
                                 )
                             }
                         }
@@ -215,23 +235,12 @@ class MainActivity : ComponentActivity() {
                                 taskId = taskId,
                                 task = currentTask,
                                 onNavigateBack = { navController.navigateUp() },
-                                onToggleActivity = { id, activityId, achieved ->
-                                    taskVm.toggleActivity(id, activityId, achieved)
-                                },
+                                onToggleActivity = { id, activityId, achieved -> taskVm.toggleActivity(id, activityId, achieved) },
                                 onAddActivity = { id -> taskVm.addActivity(id) },
-                                onDeleteActivity = { id, activityId ->
-                                    taskVm.deleteActivity(id, activityId)
-                                },
-                                onDeleteTask = { id ->
-                                    taskVm.deleteTask(id)
-                                    navController.navigateUp()
-                                },
-                                onMoveTaskActivity = { taskId, activityId, up ->
-                                    taskVm.moveActivity(taskId, activityId, up)
-                                },
-                                onUpdateActivity = { id, activityId, newDesc ->
-                                    taskVm.updateActivity(id, activityId, newDesc)
-                                }
+                                onDeleteActivity = { id, activityId -> taskVm.deleteActivity(id, activityId) },
+                                onDeleteTask = { id -> taskVm.deleteTask(id); navController.navigateUp() },
+                                onMoveTaskActivity = { taskId, activityId, up -> taskVm.moveActivity(taskId, activityId, up) },
+                                onUpdateActivity = { id, activityId, newDesc -> taskVm.updateActivity(id, activityId, newDesc) }
                             )
                         }
                         composable("logicGate") {
@@ -250,4 +259,52 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/**
+ * Modal dialog for entering and saving a 6-digit offline login PIN.
+ */
+@Composable
+fun PinSetupDialog(
+    title: String,
+    onPinSet: (pin: String) -> Unit,
+    onCancel: () -> Unit
+) {
+    var pin by remember { mutableStateOf("") }
+    val isValid = pin.length == 6 && pin.all { it.isDigit() }
+
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(title) },
+        text = {
+            Column {
+                Text("Enter a 6-digit PIN for offline login")
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { new ->
+                        if (new.length <= 6 && new.all { it.isDigit() }) pin = new
+                    },
+                    label = { Text("PIN") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { if (isValid) onPinSet(pin) },
+                enabled = isValid
+            ) {
+                Text("Set PIN")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text("Cancel")
+            }
+        }
+    )
 }

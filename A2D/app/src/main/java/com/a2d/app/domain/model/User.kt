@@ -1,7 +1,9 @@
 package com.a2d.app.domain.model
 
 data class User(
-    val name: String,
-    val password: String,
-    val group: UserGroup
+    val userId: String,
+    val email: String,
+    val passwordHash: String = "",
+    val pinHash: String = "",
+    val group: UserGroup = UserGroup.USER
 )

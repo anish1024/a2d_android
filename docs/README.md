@@ -381,7 +381,24 @@ StateFlow<milestoneOutput>            Flow<List<Task>> / StateFlow<Task?>
 * **Navigation:** `MainActivity` hosts a `NavHost` with `taskList`, `taskDetail/{taskId}` (Long arg),
   and `logicGate` routes. The Tasks bottom tab stays selected while on the detail route.
 
+#### Offline User Login (local accounts + 6-digit PIN)
 
+The app supports offline sign-in even when the cloud is unreachable:
+
+- Local persistence: a Room `users` table (database version 4, created by
+  `MIGRATION_3_4`) holds one row per local user (`user_id`, `email`, `password_hash`,
+  `pin_hash`, `group`). Passwords and the 6-digit PIN are stored as salted SHA-256 hashes
+  (`salt$hash`); plaintext credentials are never persisted.
+- `UserRepositoryImpl` provides `getUser`, `getUserByEmail`, `verifyPassword`,
+  `verifyPin`, `upsertLocalUser`, `setPin`, and `deleteUser`.
+- First successful cloud login (`LoginViewModel`) provisions the local account record
+  (id + email + password hash) so the account can sign in offline later.
+- Offline fallback: when the network is unavailable, `LoginViewModel.attemptOfflineLogin()`
+  verifies email/password (or PIN) against the local `users` table.
+- The task list top-bar 3-dot menu has a **Set PIN** item (below **Sync**) that opens
+  `PinSetupDialog`; the entered 6-digit PIN is validated and stored on the local user record.
+- `LoginScreen` has a "Login with PIN (offline)" toggle to switch between email/password
+  input and PIN input; PIN mode skips the cloud API call entirely.
 
 ---
 
@@ -467,6 +484,7 @@ Play Console submission.
 | Sprint 4.1 — physical device deploy | ⏳ Manual | use `a2d_build.md` + `../Deployment/a2d_deploy.sh` |
 | Sprint 4.2 — signed release bundle | ✅ Complete (artifact not committed) | `keystore.properties` + release signing/R8 config in `A2D/app/build.gradle.kts`; generate `A2D/a2d-release-key.jks` locally to rebuild |
 | Sprint 4.3 — Play Store submission | ⏳ Manual | requires Play Console account, store assets, declarations |
+| Offline user login (local accounts, 6-digit PIN) | ✅ Complete | `UserEntity` / `UserDao` / `UserRepositoryImpl`, Room v4 + `MIGRATION_3_4`, EncryptedSharedPreferences `TokenStore`, offline-aware `AuthViewModel`, `LoginScreen`/`LoginViewModel` with `attemptOfflineLogin()`, `PinSetupDialog`, task list 3-dot "Set PIN" menu |
 
 **Current verification baseline:** `./gradlew test` → 11 tests (5 domain + 4 gate + 2 integrated),
 `./gradlew assembleDebug` → `A2D/app/build/outputs/apk/debug/app-debug.apk`.

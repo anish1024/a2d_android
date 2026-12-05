@@ -111,6 +111,30 @@ class TokenStore(private val context: Context) {
         prefs.edit().remove(KEY_REMEMBERED_EMAIL).remove(KEY_REMEMBERED_PASSWORD).apply()
     }
 
+    // ---------- local offline authentication state ----------
+    private val KEY_LOCAL_USER_ID by lazy { "local_user_id" }
+    private val KEY_LOCAL_AUTHENTICATED by lazy { "local_authenticated" }
+
+    fun saveLocalUserId(userId: String) {
+        prefs.edit().putString(KEY_LOCAL_USER_ID, userId).apply()
+    }
+
+    fun getLocalUserId(): String? {
+        return prefs.getString(KEY_LOCAL_USER_ID, null)
+    }
+
+    fun setLocalAuthenticated(authenticated: Boolean) {
+        prefs.edit().putBoolean(KEY_LOCAL_AUTHENTICATED, authenticated).apply()
+    }
+
+    fun isLocalAuthenticated(): Boolean {
+        return prefs.getBoolean(KEY_LOCAL_AUTHENTICATED, false)
+    }
+
+    fun clearLocalAuth() {
+        prefs.edit().remove(KEY_LOCAL_USER_ID).remove(KEY_LOCAL_AUTHENTICATED).apply()
+    }
+
     fun isAuthenticated(): Boolean = getAccessToken().isNotBlank()
 
     fun getUserEmail(): String = getTokens()?.email ?: ""
